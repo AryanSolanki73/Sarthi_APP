@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
-import 'package:sarthi_app/admin/models/bus_schedule_model.dart';
-import 'package:sarthi_app/admin/services/bus_schedule_service.dart';
+import 'package:sarthi_app/models/bus_schedule_model.dart';
+import 'package:sarthi_app/services/bus_schedule_service.dart';
 import 'package:sarthi_app/models/bus.dart';
 import 'package:sarthi_app/models/cart_location.dart';
 import 'package:sarthi_app/models/ride_request.dart';

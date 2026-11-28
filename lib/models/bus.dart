@@ -1,5 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:sarthi_app/admin/models/bus_schedule_model.dart';
+import 'package:sarthi_app/models/bus_schedule_model.dart';
 
 /// Represents a single stop milestone along an active bus route.
 class BusRouteStop {
