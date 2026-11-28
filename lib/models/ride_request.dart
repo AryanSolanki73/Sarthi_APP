@@ -10,10 +10,21 @@ class RideRequest {
     this.userName = 'Student',
     this.userEmail = '',
     this.status = 'pending', // pending, accepted, arriving, in_progress, completed, rejected, cancelled
+    this.purpose = '',
+    this.purposeDetails,
     this.assignedCartId,
     this.assignedCartName,
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
+
+  static const String purposeDisability = 'Disability';
+  static const String purposeLuggage = 'Luggage';
+  static const String purposeOther = 'Other';
+  static const List<String> purposeOptions = [
+    purposeDisability,
+    purposeLuggage,
+    purposeOther,
+  ];
 
   final String id;
   final String pickup;
@@ -22,6 +33,8 @@ class RideRequest {
   final String userName;
   final String userEmail;
   final String status;
+  final String purpose;
+  final String? purposeDetails;
   final String? assignedCartId;
   final String? assignedCartName;
   final DateTime createdAt;
@@ -31,6 +44,16 @@ class RideRequest {
       status == 'accepted' ||
       status == 'arriving' ||
       status == 'in_progress';
+
+  String get formattedPurpose {
+    final cleanPurpose = purpose.trim();
+    if (cleanPurpose.isEmpty) return '';
+    final details = purposeDetails?.trim() ?? '';
+    if (cleanPurpose.toLowerCase() == 'other' && details.isNotEmpty) {
+      return '$cleanPurpose: $details';
+    }
+    return details.isNotEmpty ? '$cleanPurpose ($details)' : cleanPurpose;
+  }
 
   String get createdLabel {
     final diff = DateTime.now().difference(createdAt);
@@ -51,6 +74,10 @@ class RideRequest {
       created = DateTime.now();
     }
 
+    final rawDetails =
+        (map['purposeDetails'] ?? map['reason'] ?? map['purposeDescription'])
+            as String?;
+
     return RideRequest(
       id: doc.id,
       pickup: map['pickup'] as String? ?? '',
@@ -59,6 +86,10 @@ class RideRequest {
       userName: map['userName'] as String? ?? 'Student',
       userEmail: map['userEmail'] as String? ?? '',
       status: map['status'] as String? ?? 'pending',
+      purpose: map['purpose'] as String? ?? '',
+      purposeDetails: rawDetails?.trim().isNotEmpty == true
+          ? rawDetails!.trim()
+          : null,
       assignedCartId: map['assignedCartId'] as String?,
       assignedCartName: map['assignedCartName'] as String?,
       createdAt: created,
@@ -72,6 +103,9 @@ class RideRequest {
     'userName': userName,
     'userEmail': userEmail,
     'status': status,
+    'purpose': purpose,
+    if (purposeDetails != null && purposeDetails!.trim().isNotEmpty)
+      'purposeDetails': purposeDetails!.trim(),
     'assignedCartId': assignedCartId,
     'assignedCartName': assignedCartName,
     'createdAt': Timestamp.fromDate(createdAt),

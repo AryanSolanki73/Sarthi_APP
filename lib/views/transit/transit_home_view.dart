@@ -6,20 +6,26 @@ import 'package:sarthi_app/models/ride_request.dart';
 import 'package:sarthi_app/models/ticket.dart';
 import 'package:sarthi_app/services/transit_service.dart';
 import 'package:sarthi_app/views/profile_page.dart';
+import 'package:sarthi_app/views/transit/bus_live_tracking_sheet.dart';
 import 'package:sarthi_app/views/transit/campus_map_view.dart';
 import 'package:sarthi_app/views/widgets/qr_code_widget.dart';
 
 /// Main transit screen for students powered by Firebase.
 class TransitHomeView extends StatefulWidget {
-  const TransitHomeView({super.key});
+  const TransitHomeView({super.key, this.controller});
+
+  final TransitController? controller;
 
   @override
   State<TransitHomeView> createState() => _TransitHomeViewState();
 }
 
 class _TransitHomeViewState extends State<TransitHomeView> {
-  final _controller = TransitController(FirebaseTransitService());
+  late final TransitController _controller;
+  late final bool _ownsController;
+  final TextEditingController _otherPurposeController = TextEditingController();
   bool _isRequesting = false;
+  String? _purposeError;
   final Set<String> _dismissedNoticeRideIds = {};
 
   /// Dynamic campus stops derived directly from CampusMapView.campusLocations
@@ -28,17 +34,23 @@ class _TransitHomeViewState extends State<TransitHomeView> {
   @override
   void initState() {
     super.initState();
+    _ownsController = widget.controller == null;
+    _controller =
+        widget.controller ?? TransitController(FirebaseTransitService());
     if (_campusStops.isNotEmpty) {
       if (!_campusStops.contains(_controller.pickup)) {
         _controller.pickup = _campusStops.first;
       }
       if (!_campusStops.contains(_controller.drop)) {
-        _controller.drop =
-            _campusStops.length > 1 ? _campusStops[1] : _campusStops.first;
+        _controller.drop = _campusStops.length > 1
+            ? _campusStops[1]
+            : _campusStops.first;
       }
     }
     _controller.addListener(_refresh);
-    _controller.load();
+    if (_ownsController) {
+      _controller.load();
+    }
   }
 
   void _refresh() {
@@ -48,7 +60,10 @@ class _TransitHomeViewState extends State<TransitHomeView> {
   @override
   void dispose() {
     _controller.removeListener(_refresh);
-    _controller.dispose();
+    if (_ownsController) {
+      _controller.dispose();
+    }
+    _otherPurposeController.dispose();
     super.dispose();
   }
 
@@ -236,7 +251,9 @@ class _TransitHomeViewState extends State<TransitHomeView> {
     RideRequest? latestNoticeRide;
     if (activeRide == null) {
       for (final r in _controller.rides) {
-        if ((r.status == 'rejected' || r.status == 'completed' || r.status == 'cancelled') &&
+        if ((r.status == 'rejected' ||
+                r.status == 'completed' ||
+                r.status == 'cancelled') &&
             !_dismissedNoticeRideIds.contains(r.id) &&
             DateTime.now().difference(r.createdAt).inMinutes < 60) {
           latestNoticeRide = r;
@@ -259,29 +276,41 @@ class _TransitHomeViewState extends State<TransitHomeView> {
             },
           ),
         ),
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.08),
-                blurRadius: 16,
-                offset: const Offset(0, -4),
-              ),
-            ],
-          ),
-          child: activeRide != null
-              ? _activeRideCard(activeRide)
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (latestNoticeRide != null)
-                      _rideNoticeBanner(latestNoticeRide),
-                    _cartBookingForm(),
-                  ],
+        Flexible(
+          flex: 0,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.56,
+            ),
+            child: Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(24),
                 ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.08),
+                    blurRadius: 16,
+                    offset: const Offset(0, -4),
+                  ),
+                ],
+              ),
+              child: SingleChildScrollView(
+                child: activeRide != null
+                    ? _activeRideCard(activeRide)
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (latestNoticeRide != null)
+                            _rideNoticeBanner(latestNoticeRide),
+                          _cartBookingForm(),
+                        ],
+                      ),
+              ),
+            ),
+          ),
         ),
       ],
     );
@@ -306,7 +335,8 @@ class _TransitHomeViewState extends State<TransitHomeView> {
       subColor = const Color(0xFFB91C1C);
       iconData = Icons.cancel_outlined;
       title = 'Ride Request Declined';
-      message = 'The driver was unable to accept your ride from ${ride.pickup} to ${ride.drop}. You can try requesting again.';
+      message =
+          'The driver was unable to accept your ride from ${ride.pickup} to ${ride.drop}. You can try requesting again.';
     } else if (isCancelled) {
       bgColor = const Color(0xFFFFFBEB);
       borderColor = const Color(0xFFFDE68A);
@@ -314,7 +344,8 @@ class _TransitHomeViewState extends State<TransitHomeView> {
       subColor = const Color(0xFF92400E);
       iconData = Icons.info_outline_rounded;
       title = 'Ride Request Cancelled';
-      message = 'Your ride request from ${ride.pickup} to ${ride.drop} has been cancelled.';
+      message =
+          'Your ride request from ${ride.pickup} to ${ride.drop} has been cancelled.';
     } else {
       bgColor = const Color(0xFFECFDF5);
       borderColor = const Color(0xFFA7F3D0);
@@ -322,7 +353,8 @@ class _TransitHomeViewState extends State<TransitHomeView> {
       subColor = const Color(0xFF047857);
       iconData = Icons.check_circle_outline;
       title = 'Ride Completed!';
-      message = 'You arrived at ${ride.drop}. Thank you for traveling with Sarthi!';
+      message =
+          'You arrived at ${ride.drop}. Thank you for traveling with Sarthi!';
     }
 
     return Container(
@@ -350,10 +382,7 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  message,
-                  style: TextStyle(fontSize: 11, color: subColor),
-                ),
+                Text(message, style: TextStyle(fontSize: 11, color: subColor)),
               ],
             ),
           ),
@@ -373,14 +402,20 @@ class _TransitHomeViewState extends State<TransitHomeView> {
     Color statusColor;
     String statusTitle;
     IconData statusIcon;
+    String? assignedLabel;
 
     switch (ride.status) {
       case 'accepted':
         statusColor = const Color(0xFF2563EB);
-        statusTitle = (ride.assignedCartName != null && ride.assignedCartName!.isNotEmpty)
+        statusTitle =
+            (ride.assignedCartName != null && ride.assignedCartName!.isNotEmpty)
             ? '${ride.assignedCartName} En Route'
             : 'Cart Assigned & En Route';
         statusIcon = Icons.airport_shuttle;
+        if (ride.assignedCartName != null &&
+            ride.assignedCartName!.isNotEmpty) {
+          assignedLabel = ride.assignedCartName;
+        }
         break;
       case 'arriving':
         statusColor = const Color(0xFF7C3AED);
@@ -401,17 +436,19 @@ class _TransitHomeViewState extends State<TransitHomeView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // ── Status header row ──────────────────────────────────────
         Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(8),
+              width: 40,
+              height: 40,
               decoration: BoxDecoration(
-                color: statusColor.withValues(alpha: 0.12),
+                color: statusColor.withValues(alpha: 0.13),
                 shape: BoxShape.circle,
               ),
-              child: Icon(statusIcon, color: statusColor, size: 22),
+              child: Icon(statusIcon, color: statusColor, size: 20),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -419,27 +456,13 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                   Text(
                     statusTitle,
                     style: TextStyle(
-                      fontSize: 15,
+                      fontSize: 14,
                       fontWeight: FontWeight.bold,
                       color: statusColor,
                     ),
                   ),
-                  if (ride.assignedCartName != null &&
-                      ride.assignedCartName!.isNotEmpty &&
-                      ride.status != 'pending')
-                    Padding(
-                      padding: const EdgeInsets.only(top: 1),
-                      child: Text(
-                        'Assigned: ${ride.assignedCartName}',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: statusColor,
-                        ),
-                      ),
-                    ),
                   Text(
-                    'Requested ${ride.createdLabel}',
+                    assignedLabel ?? 'Requested ${ride.createdLabel}',
                     style: const TextStyle(
                       fontSize: 11,
                       color: Color(0xFF6B7280),
@@ -450,111 +473,213 @@ class _TransitHomeViewState extends State<TransitHomeView> {
             ),
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
+        // ── Pickup / Drop container ────────────────────────────────
         Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
             color: const Color(0xFFF9FAFB),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(color: const Color(0xFFE5E7EB)),
           ),
           child: Column(
             children: [
               Row(
                 children: [
-                  const Icon(Icons.circle, color: AppColors.emerald, size: 10),
+                  const Icon(Icons.circle, color: AppColors.emerald, size: 9),
                   const SizedBox(width: 8),
                   const Text(
                     'Pickup: ',
-                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                      color: Color(0xFF374151),
+                    ),
                   ),
                   Expanded(
                     child: Text(
                       ride.pickup,
-                      style: const TextStyle(fontSize: 13),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF374151),
+                      ),
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ],
               ),
-              const Divider(height: 16),
+              const SizedBox(height: 6),
               Row(
                 children: [
                   const Icon(
                     Icons.location_on,
                     color: Colors.redAccent,
-                    size: 12,
+                    size: 11,
                   ),
                   const SizedBox(width: 8),
                   const Text(
                     'Drop: ',
-                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                      color: Color(0xFF374151),
+                    ),
                   ),
                   Expanded(
                     child: Text(
                       ride.drop,
-                      style: const TextStyle(fontSize: 13),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF374151),
+                      ),
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ],
               ),
+              if (ride.formattedPurpose.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 2),
+                      child: Icon(
+                        Icons.assignment_outlined,
+                        color: AppColors.emerald,
+                        size: 12,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Text(
+                      'Purpose: ',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                        color: Color(0xFF374151),
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        ride.formattedPurpose,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF374151),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        OutlinedButton.icon(
-          onPressed: () async {
-            await _controller.cancelActiveRide(ride.id);
-          },
-          icon: const Icon(Icons.close, size: 16, color: Colors.redAccent),
-          label: const Text(
-            'Cancel Request',
-            style: TextStyle(
-              color: Colors.redAccent,
-              fontWeight: FontWeight.w600,
+        const SizedBox(height: 10),
+        // ── Cancel button ──────────────────────────────────────────
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton(
+            onPressed: () async {
+              await _controller.cancelActiveRide(ride.id);
+            },
+            style: OutlinedButton.styleFrom(
+              side: const BorderSide(color: Color(0xFFFCA5A5)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-          ),
-          style: OutlinedButton.styleFrom(
-            side: const BorderSide(color: Color(0xFFFCA5A5)),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: const [
+                Icon(Icons.close, size: 14, color: Colors.redAccent),
+                SizedBox(width: 6),
+                Text(
+                  'Cancel Request',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Colors.redAccent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
-            padding: const EdgeInsets.symmetric(vertical: 12),
           ),
         ),
       ],
     );
   }
 
-  Widget _cartBookingForm() => Container(
-    margin: const EdgeInsets.all(5),
-    child: Column(
+  Widget _cartBookingForm() {
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Header
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              'Hail Campus EV Cart',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+            Container(
+              width: 44,
+              height: 44,
+              decoration: const BoxDecoration(
+                color: Color(0xFFECFDF5),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.electric_rickshaw,
+                color: AppColors.emerald,
+                size: 24,
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Campus EV Cart',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    'Free Campus Shuttle',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF059669),
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
             ),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
               decoration: BoxDecoration(
                 color: const Color(0xFFECFDF5),
                 borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: const Color(0xFFBBF7D0)),
               ),
-              child: const Text(
-                'Free Campus Shuttle',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF065F46),
-                ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.circle, color: AppColors.emerald, size: 7),
+                  SizedBox(width: 4),
+                  Text(
+                    'Available',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF065F46),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
+        // Pickup dropdown
         _stopDropdown(
           label: 'Pickup Point',
           icon: Icons.my_location,
@@ -565,6 +690,7 @@ class _TransitHomeViewState extends State<TransitHomeView> {
           },
         ),
         const SizedBox(height: 10),
+        // Drop dropdown
         _stopDropdown(
           label: 'Drop Location',
           icon: Icons.location_on,
@@ -574,8 +700,98 @@ class _TransitHomeViewState extends State<TransitHomeView> {
             if (val != null) _controller.setDrop(val);
           },
         ),
-        const SizedBox(height: 16),
-        ElevatedButton.icon(
+        const SizedBox(height: 12),
+        // Mandatory Purpose Selector
+        const Text(
+          'Purpose of Ride *',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFF374151),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            _purposeChip(
+              label: RideRequest.purposeDisability,
+              icon: Icons.accessible_rounded,
+            ),
+            const SizedBox(width: 8),
+            _purposeChip(
+              label: RideRequest.purposeLuggage,
+              icon: Icons.luggage_rounded,
+            ),
+            const SizedBox(width: 8),
+            _purposeChip(
+              label: RideRequest.purposeOther,
+              icon: Icons.edit_note_rounded,
+            ),
+          ],
+        ),
+        if (_controller.selectedPurpose == RideRequest.purposeOther) ...[
+          const SizedBox(height: 10),
+          TextField(
+            key: const ValueKey('other_purpose_input'),
+            controller: _otherPurposeController,
+            maxLines: 2,
+            minLines: 1,
+            textInputAction: TextInputAction.done,
+            onChanged: (val) {
+              _controller.setPurposeDetails(val);
+              if (_purposeError != null && val.trim().isNotEmpty) {
+                setState(() => _purposeError = null);
+              }
+            },
+            style: const TextStyle(fontSize: 13, color: Color(0xFF111827)),
+            decoration: InputDecoration(
+              hintText: 'Please mention your reason...',
+              hintStyle: const TextStyle(
+                fontSize: 12,
+                color: Color(0xFF9CA3AF),
+              ),
+              filled: true,
+              fillColor: const Color(0xFFF9FAFB),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 10,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(
+                  color: _purposeError != null
+                      ? Colors.redAccent
+                      : const Color(0xFFE5E7EB),
+                ),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(
+                  color: AppColors.emerald,
+                  width: 1.5,
+                ),
+              ),
+            ),
+          ),
+        ],
+        if (_purposeError != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            _purposeError!,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+              color: Color(0xFFDC2626),
+            ),
+          ),
+        ],
+        const SizedBox(height: 14),
+        // Request button
+        ElevatedButton(
           onPressed: _isRequesting
               ? null
               : () async {
@@ -585,18 +801,44 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                     );
                     return;
                   }
-                  setState(() => _isRequesting = true);
+                  final purposeValidation = _controller.validatePurpose(
+                    details: _otherPurposeController.text,
+                  );
+                  if (purposeValidation != null) {
+                    setState(() => _purposeError = purposeValidation);
+                    _showMessage(purposeValidation);
+                    return;
+                  }
+                  setState(() {
+                    _purposeError = null;
+                    _isRequesting = true;
+                  });
                   try {
-                    await _controller.requestCart();
+                    await _controller.requestCart(
+                      details: _otherPurposeController.text,
+                    );
+                    _otherPurposeController.clear();
                     _showMessage('EV Cart requested successfully!');
                   } catch (e) {
                     debugPrint('Failed to request cart: $e');
+                    _showMessage('Failed to request EV Cart.');
                   } finally {
                     if (mounted) setState(() => _isRequesting = false);
                   }
                 },
-          icon: _isRequesting
-              ? const SizedBox(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.emerald,
+            padding: const EdgeInsets.symmetric(vertical: 13),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            elevation: 1,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (_isRequesting)
+                const SizedBox(
                   width: 18,
                   height: 18,
                   child: CircularProgressIndicator(
@@ -604,27 +846,91 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                     strokeWidth: 2,
                   ),
                 )
-              : const Icon(Icons.flash_on, color: Colors.white),
-          label: Text(
-            _isRequesting ? 'Requesting...' : 'Request EV Cart Now',
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.emerald,
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-            elevation: 2,
+              else
+                const Icon(Icons.flash_on, color: Colors.white, size: 18),
+              const SizedBox(width: 8),
+              Text(
+                _isRequesting ? 'Requesting...' : 'Request EV Cart Now',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+            ],
           ),
         ),
       ],
-    ),
-  );
+    );
+  }
+
+  Widget _purposeChip({
+    required String label,
+    required IconData icon,
+  }) {
+    final isSelected = _controller.selectedPurpose == label;
+    return Expanded(
+      child: InkWell(
+        key: ValueKey('purpose_chip_$label'),
+        onTap: () {
+          setState(() {
+            _controller.setPurpose(label);
+            if (label != RideRequest.purposeOther) {
+              _otherPurposeController.clear();
+            }
+            _purposeError = null;
+          });
+        },
+        borderRadius: BorderRadius.circular(10),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? const Color(0xFFECFDF5)
+                : const Color(0xFFF9FAFB),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isSelected
+                  ? AppColors.emerald
+                  : (_purposeError != null
+                        ? const Color(0xFFFCA5A5)
+                        : const Color(0xFFE5E7EB)),
+              width: isSelected ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 15,
+                color: isSelected
+                    ? AppColors.emerald
+                    : const Color(0xFF6B7280),
+              ),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                    color: isSelected
+                        ? const Color(0xFF065F46)
+                        : const Color(0xFF374151),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _stopDropdown({
     required String label,
     required IconData icon,
@@ -632,7 +938,7 @@ class _TransitHomeViewState extends State<TransitHomeView> {
     required String value,
     required ValueChanged<String?> onChanged,
   }) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
     decoration: BoxDecoration(
       color: const Color(0xFFF9FAFB),
       borderRadius: BorderRadius.circular(12),
@@ -640,7 +946,7 @@ class _TransitHomeViewState extends State<TransitHomeView> {
     ),
     child: Row(
       children: [
-        Icon(icon, color: iconColor, size: 20),
+        Icon(icon, color: iconColor, size: 18),
         const SizedBox(width: 10),
         Expanded(
           child: DropdownButtonHideUnderline(
@@ -668,46 +974,177 @@ class _TransitHomeViewState extends State<TransitHomeView> {
       ],
     ),
   );
+  Widget _daySelectorBar() {
+    final activeKey = _controller.selectedScheduleDayKey;
+    final isCustom = activeKey == 'custom';
+
+    return Container(
+      height: 38,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _compactDayItem(
+              label: 'Today',
+              isSelected: activeKey == 'today',
+              onTap: () => _controller.selectScheduleDay('today'),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: _compactDayItem(
+              label: 'Tomorrow',
+              isSelected: activeKey == 'tomorrow',
+              onTap: () => _controller.selectScheduleDay('tomorrow'),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: _compactDayItem(
+              label: isCustom
+                  ? _controller.formatShortDate(
+                      _controller.selectedScheduleDate,
+                    )
+                  : 'Date',
+              icon: Icons.calendar_today_rounded,
+              isSelected: isCustom,
+              onTap: _pickCustomDate,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _compactDayItem({
+    required String label,
+    IconData? icon,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: isSelected ? AppColors.emerald : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          boxShadow: isSelected
+              ? [
+                  BoxShadow(
+                    color: AppColors.emerald.withValues(alpha: 0.25),
+                    blurRadius: 4,
+                    offset: const Offset(0, 1),
+                  ),
+                ]
+              : null,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(
+                icon,
+                size: 13,
+                color: isSelected ? Colors.white : const Color(0xFF64748B),
+              ),
+              const SizedBox(width: 4),
+            ],
+            Flexible(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                  color: isSelected ? Colors.white : const Color(0xFF475569),
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickCustomDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _controller.selectedScheduleDate,
+      firstDate: DateTime.now().subtract(const Duration(days: 7)),
+      lastDate: DateTime.now().add(const Duration(days: 90)),
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: const ColorScheme.light(
+              primary: AppColors.emerald,
+              onPrimary: Colors.white,
+              onSurface: Color(0xFF1F2937),
+            ),
+          ),
+          child: child!,
+        );
+      },
+    );
+    if (picked != null) {
+      await _controller.selectScheduleDay('custom', date: picked);
+    }
+  }
 
   Widget _busList() {
-    final activeTickets = _controller.tickets.where((t) => !t.isConfirmed).toList();
+    final activeTickets = _controller.tickets
+        .where((t) => !t.isConfirmed)
+        .toList();
     final latestActiveTicket = activeTickets.isNotEmpty
         ? activeTickets.first
         : (_controller.tickets.isNotEmpty ? _controller.tickets.first : null);
 
-    if (_controller.buses.isEmpty && latestActiveTicket == null) {
-      return const Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.directions_bus_outlined,
-              size: 48,
-              color: Color(0xFF9CA3AF),
-            ),
-            SizedBox(height: 12),
-            Text(
-              'No scheduled buses found',
-              style: TextStyle(color: Color(0xFF6B7280), fontSize: 15),
-            ),
-          ],
-        ),
-      );
-    }
+    final displayedBuses = _controller.activeDisplayedBuses;
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         if (latestActiveTicket != null) ...[
           _activeBusTicketBanner(latestActiveTicket),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
         ],
+
+        // 1. Day Selector Bar (Today, Tomorrow, and Date Picker)
+        _daySelectorBar(),
+        const SizedBox(height: 14),
+
+        // 2. Schedule Section Header
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              'Scheduled Campus Buses',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Trips for ${_controller.selectedScheduleDayLabel}',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${displayedBuses.length} scheduled trips available',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF6B7280),
+                  ),
+                ),
+              ],
             ),
             if (_controller.tickets.isNotEmpty)
               GestureDetector(
@@ -724,249 +1161,469 @@ class _TransitHomeViewState extends State<TransitHomeView> {
           ],
         ),
         const SizedBox(height: 12),
-        for (final bus in _controller.buses) ...[
-          _busCard(bus),
-          const SizedBox(height: 12),
-        ],
+
+        // 3. Loading state / Empty state / Bus cards
+        if (_controller.isLoadingSchedule)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 40),
+            child: Center(
+              child: CircularProgressIndicator(color: AppColors.emerald),
+            ),
+          )
+        else if (displayedBuses.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 40),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.directions_bus_outlined,
+                    size: 44,
+                    color: Color(0xFF9CA3AF),
+                  ),
+                  SizedBox(height: 10),
+                  Text(
+                    'No scheduled buses found for this day',
+                    style: TextStyle(color: Color(0xFF6B7280), fontSize: 14),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          for (final bus in displayedBuses) ...[
+            _busCard(bus),
+            const SizedBox(height: 10),
+          ],
       ],
     );
   }
 
   Widget _activeBusTicketBanner(Ticket ticket) {
     final isConfirmed = ticket.isConfirmed;
+    final color = isConfirmed ? const Color(0xFF2563EB) : AppColors.emerald;
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: isConfirmed ? const Color(0xFFEFF6FF) : const Color(0xFFECFDF5),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isConfirmed ? const Color(0xFFBFDBFE) : const Color(0xFFA7F3D0),
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x08000000),
-            blurRadius: 8,
-            offset: Offset(0, 2),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => _showTicketDialog(ticket),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: isConfirmed
+                ? const Color(0xFFEFF6FF)
+                : const Color(0xFFECFDF5),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: isConfirmed
+                  ? const Color(0xFFBFDBFE)
+                  : const Color(0xFFA7F3D0),
+            ),
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Row(
             children: [
-              Row(
-                children: [
-                  Icon(
-                    isConfirmed ? Icons.verified_rounded : Icons.qr_code_2_rounded,
-                    color: isConfirmed ? const Color(0xFF2563EB) : AppColors.emerald,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    isConfirmed ? 'Boarding Confirmed' : 'Active Bus Ticket',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: isConfirmed ? const Color(0xFF1E40AF) : const Color(0xFF065F46),
-                    ),
-                  ),
-                ],
-              ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.all(7),
                 decoration: BoxDecoration(
-                  color: isConfirmed ? const Color(0xFFDBEAFE) : const Color(0xFFDCFCE7),
-                  borderRadius: BorderRadius.circular(6),
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                child: Text(
-                  isConfirmed ? 'BOARDED' : 'VALID PASS',
-                  style: TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.bold,
-                    color: isConfirmed ? const Color(0xFF1D4ED8) : const Color(0xFF15803D),
-                  ),
+                child: Icon(
+                  isConfirmed ? Icons.verified_rounded : Icons.qr_code_rounded,
+                  color: color,
+                  size: 18,
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            ticket.bus.route,
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF1F2937),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              const Icon(Icons.pin_drop_outlined, size: 14, color: Color(0xFF6B7280)),
-              const SizedBox(width: 4),
+              const SizedBox(width: 10),
               Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            ticket.bus.route,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF1F2937),
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: color.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            ticket.bus.departureTime,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: color,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${ticket.pickup} ➔ ${ticket.destination} · Pass: ${ticket.id}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Color(0xFF6B7280),
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(8),
+                ),
                 child: Text(
-                  '${ticket.pickup} ➔ ${ticket.destination}',
+                  isConfirmed ? 'Receipt' : 'Show QR',
                   style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: Color(0xFF4B5563),
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Departure: ${ticket.bus.departureTime} · Bus: ${ticket.bus.registrationNumber}',
-            style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280)),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: () => _showTicketDialog(ticket),
-              icon: Icon(
-                isConfirmed ? Icons.visibility_outlined : Icons.qr_code_rounded,
-                size: 16,
-                color: Colors.white,
-              ),
-              label: Text(
-                isConfirmed ? 'View Boarding Receipt' : 'Show QR Ticket to Driver',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: isConfirmed ? const Color(0xFF2563EB) : AppColors.emerald,
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _busCard(Bus bus) => Container(
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: const Color(0xFFE5E7EB)),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x08000000),
-          blurRadius: 8,
-          offset: Offset(0, 2),
-        ),
-      ],
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: const Color(0xFFECFDF5),
-                borderRadius: BorderRadius.circular(8),
+  Widget _busCard(Bus bus) {
+    final int onboarded = bus.onboardedPassengers;
+    final int capacity = bus.totalSeats;
+    final double occupancy = bus.occupancyRate;
+    final Color occupancyColor = bus.isFull
+        ? Colors.redAccent
+        : (occupancy >= 0.8 ? const Color(0xFFF59E0B) : AppColors.emerald);
+    final isStarted = _controller.isTripStarted(bus);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => _openBusLiveTrackingModal(bus),
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE5E7EB)),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x06000000),
+                blurRadius: 6,
+                offset: Offset(0, 2),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Top line: Departure time, Live Speed badge (ONLY if started), Reg number
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Icon(
-                    Icons.schedule,
-                    size: 14,
-                    color: AppColors.emerald,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFECFDF5),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.schedule,
+                              size: 13,
+                              color: AppColors.emerald,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              bus.departureTime,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF065F46),
+                              ),
+                            ),
+                            if (bus.arrivalTime != null &&
+                                bus.arrivalTime!.isNotEmpty) ...[
+                              Text(
+                                ' → ${bus.arrivalTime}',
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF047857),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      // Speed badge ONLY shown if trip is actively running:
+                      if (isStarted)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE0F2FE),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 5,
+                                height: 5,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFF0284C7),
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                bus.speed,
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF0284C7),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF1F5F9),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Text(
+                            'Scheduled',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                  const SizedBox(width: 4),
                   Text(
-                    bus.departureTime,
+                    bus.registrationNumber,
                     style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF065F46),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF94A3B8),
                     ),
                   ),
                 ],
               ),
-            ),
-            Text(
-              bus.registrationNumber,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF6B7280),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Text(
-          bus.route,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 14),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.event_seat_rounded,
-                  size: 18,
-                  color: bus.isFull ? Colors.redAccent : AppColors.emerald,
+              const SizedBox(height: 7),
+
+              // Route name as title (compact modern typography)
+              Text(
+                bus.route,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF0F172A),
+                  height: 1.25,
                 ),
-                const SizedBox(width: 6),
-                Text(
-                  bus.isFull
-                      ? 'Full (0 Seats)'
-                      : '${bus.availableSeats} of ${bus.totalSeats} seats available',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: bus.isFull
-                        ? Colors.redAccent
-                        : const Color(0xFF374151),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 8),
+
+              // Compressed inline passenger occupancy bar
+              Row(
+                children: [
+                  const Icon(
+                    Icons.people_outline_rounded,
+                    size: 13,
+                    color: Color(0xFF64748B),
                   ),
-                ),
-              ],
-            ),
-            ElevatedButton(
-              onPressed: bus.isFull
-                  ? null
-                  : () => _openBookSeatModal(bus),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.emerald,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '$onboarded/$capacity onboard',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(3),
+                      child: LinearProgressIndicator(
+                        value: occupancy,
+                        minHeight: 4,
+                        backgroundColor: const Color(0xFFE2E8F0),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          occupancyColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${(occupancy * 100).round()}%',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.bold,
+                      color: occupancyColor,
+                    ),
+                  ),
+                ],
               ),
-              child: const Text(
-                'Book Seat',
-                style: TextStyle(fontWeight: FontWeight.bold),
+              const SizedBox(height: 8),
+
+              // Bottom row: Seats available + Live Route button & Book Seat button
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.event_seat_rounded,
+                        size: 14,
+                        color: bus.isFull
+                            ? Colors.redAccent
+                            : AppColors.emerald,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        bus.isFull ? 'Bus Full' : '${bus.availableSeats} seats',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: bus.isFull
+                              ? Colors.redAccent
+                              : const Color(0xFF047857),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      InkWell(
+                        onTap: () => _openBusLiveTrackingModal(bus),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF0F9FF),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.route_rounded,
+                                size: 13,
+                                color: Color(0xFF0284C7),
+                              ),
+                              SizedBox(width: 4),
+                              Text(
+                                'Live Route',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF0284C7),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      SizedBox(
+                        height: 28,
+                        child: ElevatedButton(
+                          onPressed: bus.isFull
+                              ? null
+                              : () => _openBookSeatModal(bus),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.emerald,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            elevation: 0,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          child: const Text(
+                            'Book Seat',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
+
+  void _openBusLiveTrackingModal(Bus bus) {
+    BusLiveTrackingSheet.show(
+      context,
+      bus: bus,
+      onBookSeat: () => _openBookSeatModal(bus),
+    );
+  }
 
   void _openBookSeatModal(Bus bus) {
     final stops = bus.availableStops;
@@ -1051,8 +1708,10 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                 ),
                 const SizedBox(height: 14),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFFF4FDF8),
                     borderRadius: BorderRadius.circular(10),
@@ -1060,8 +1719,11 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.event_seat_rounded,
-                          size: 16, color: Color(0xFF059669)),
+                      const Icon(
+                        Icons.event_seat_rounded,
+                        size: 16,
+                        color: Color(0xFF059669),
+                      ),
                       const SizedBox(width: 6),
                       Text(
                         '${bus.availableSeats} of ${bus.totalSeats} seats remaining',
@@ -1154,7 +1816,7 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                               pickup: selectedPickup,
                               destination: selectedDrop,
                             );
-                            if (mounted) {
+                            if (mounted && bCtx.mounted) {
                               Navigator.pop(bCtx);
                               _showTicketDialog(ticket);
                             }
@@ -1224,8 +1886,11 @@ class _TransitHomeViewState extends State<TransitHomeView> {
               child: DropdownButton<String>(
                 value: validValue,
                 isExpanded: true,
-                icon: const Icon(Icons.keyboard_arrow_down,
-                    color: Color(0xFF9CA3AF), size: 20),
+                icon: const Icon(
+                  Icons.keyboard_arrow_down,
+                  color: Color(0xFF9CA3AF),
+                  size: 20,
+                ),
                 items: options.map((s) {
                   return DropdownMenuItem<String>(
                     value: s,
@@ -1271,7 +1936,10 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                 const SizedBox(width: 8),
                 Text(
                   ticket.isConfirmed ? 'Ticket Boarded' : 'Ticket Confirmed',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
                 ),
               ],
             ),
@@ -1323,12 +1991,18 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.circle, color: AppColors.emerald, size: 8),
+                      const Icon(
+                        Icons.circle,
+                        color: AppColors.emerald,
+                        size: 8,
+                      ),
                       const SizedBox(width: 6),
                       const Text(
                         'Pickup: ',
-                        style:
-                            TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       Expanded(
                         child: Text(
@@ -1342,13 +2016,18 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                   const Divider(height: 10),
                   Row(
                     children: [
-                      const Icon(Icons.location_on,
-                          color: Colors.redAccent, size: 10),
+                      const Icon(
+                        Icons.location_on,
+                        color: Colors.redAccent,
+                        size: 10,
+                      ),
                       const SizedBox(width: 6),
                       const Text(
                         'Drop: ',
-                        style:
-                            TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       Expanded(
                         child: Text(
@@ -1364,18 +2043,16 @@ class _TransitHomeViewState extends State<TransitHomeView> {
             ),
             const SizedBox(height: 14),
             // Live scannable QR Code
-            QrCodeWidget(
-              data: ticket.id,
-              size: 190,
-              showCenterBadge: true,
-            ),
+            QrCodeWidget(data: ticket.id, size: 190, showCenterBadge: true),
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               decoration: BoxDecoration(
                 color: AppColors.emerald.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.emerald.withValues(alpha: 0.3)),
+                border: Border.all(
+                  color: AppColors.emerald.withValues(alpha: 0.3),
+                ),
               ),
               child: Text(
                 ticket.id,
@@ -1519,9 +2196,9 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                                               Container(
                                                 padding:
                                                     const EdgeInsets.symmetric(
-                                                  horizontal: 6,
-                                                  vertical: 2,
-                                                ),
+                                                      horizontal: 6,
+                                                      vertical: 2,
+                                                    ),
                                                 decoration: BoxDecoration(
                                                   color: ticket.isConfirmed
                                                       ? const Color(0xFFDBEAFE)
@@ -1537,8 +2214,12 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                                                     fontSize: 9,
                                                     fontWeight: FontWeight.bold,
                                                     color: ticket.isConfirmed
-                                                        ? const Color(0xFF1D4ED8)
-                                                        : const Color(0xFF15803D),
+                                                        ? const Color(
+                                                            0xFF1D4ED8,
+                                                          )
+                                                        : const Color(
+                                                            0xFF15803D,
+                                                          ),
                                                   ),
                                                 ),
                                               ),
@@ -1582,8 +2263,9 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                                         vertical: 6,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: AppColors.emerald
-                                            .withValues(alpha: 0.1),
+                                        color: AppColors.emerald.withValues(
+                                          alpha: 0.1,
+                                        ),
                                         borderRadius: BorderRadius.circular(8),
                                       ),
                                       child: const Row(

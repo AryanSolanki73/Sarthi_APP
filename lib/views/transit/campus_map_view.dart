@@ -24,8 +24,8 @@ class CampusMapView extends StatefulWidget {
   final List<CartLocation> cartLocations;
   final ValueChanged<String>? onSelectStop;
 
-  /// CARTO Basemap API key for authentic Voyager and Dark Matter tiles
-  static const String cartoApiKey = 'cb1_4t08_1_ee5784d6b906a321c1c039c5';
+  /// Optional CARTO Basemap API key supplied via `--dart-define=CARTO_API_KEY=...`.
+  static const String cartoApiKey = String.fromEnvironment('CARTO_API_KEY');
 
   /// Verified OpenStreetMap coordinates for IIT Ropar permanent campus.
   static const campusLocations = <String, LatLng>{
@@ -214,8 +214,8 @@ class _CampusMapViewState extends State<CampusMapView> {
       markers.add(
         Marker(
           point: pickupPoint,
-          width: 50,
-          height: 60,
+          width: 56,
+          height: 68,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -266,8 +266,8 @@ class _CampusMapViewState extends State<CampusMapView> {
       markers.add(
         Marker(
           point: dropPoint,
-          width: 50,
-          height: 60,
+          width: 56,
+          height: 68,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
