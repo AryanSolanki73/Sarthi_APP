@@ -11,7 +11,6 @@ plugins {
 android {
     namespace = "com.example.sarthi_app"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
