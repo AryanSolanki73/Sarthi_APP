@@ -106,7 +106,7 @@ class RideManagementScreen extends StatelessWidget {
         subtitle:
             '${data['userName'] ?? 'Student name unavailable'}${data['userEmail'] == null || data['userEmail'].toString().isEmpty ? '' : ' · ${data['userEmail']}'}',
         details:
-            'Requested ${_storedDate(doc.data()['createdAt'])}${assigned == null || assigned.isEmpty ? '' : ' · Cart: $assigned'}',
+            'Requested ${_storedDate(doc.data()['createdAt'])}${ride.formattedPurpose.isEmpty ? '' : ' · Purpose: ${ride.formattedPurpose}'}${assigned == null || assigned.isEmpty ? '' : ' · Cart: $assigned'}',
         status: data['status']?.toString() ?? 'Status unavailable',
         statusGood:
             data['status'] is String &&

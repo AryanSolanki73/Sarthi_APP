@@ -15,6 +15,8 @@ abstract class TransitService {
   Future<RideRequest> createRideRequest({
     required String pickup,
     required String drop,
+    required String purpose,
+    String? purposeDetails,
   });
   Future<void> cancelRideRequest(String requestId);
   Future<Ticket> bookBus(
@@ -118,9 +120,13 @@ class FirebaseTransitService implements TransitService {
   Future<RideRequest> createRideRequest({
     required String pickup,
     required String drop,
+    required String purpose,
+    String? purposeDetails,
   }) async {
     final now = DateTime.now();
     final docRef = _ridesRef.doc();
+    final cleanPurpose = purpose.trim();
+    final cleanDetails = purposeDetails?.trim();
     final ride = RideRequest(
       id: docRef.id,
       pickup: pickup,
@@ -129,6 +135,10 @@ class FirebaseTransitService implements TransitService {
       userName: _currentUserName,
       userEmail: _currentUserEmail,
       status: 'pending',
+      purpose: cleanPurpose,
+      purposeDetails: cleanDetails != null && cleanDetails.isNotEmpty
+          ? cleanDetails
+          : null,
       createdAt: now,
     );
 

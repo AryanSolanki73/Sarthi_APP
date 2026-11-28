@@ -214,8 +214,8 @@ class _CampusMapViewState extends State<CampusMapView> {
       markers.add(
         Marker(
           point: pickupPoint,
-          width: 50,
-          height: 60,
+          width: 56,
+          height: 68,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -266,8 +266,8 @@ class _CampusMapViewState extends State<CampusMapView> {
       markers.add(
         Marker(
           point: dropPoint,
-          width: 50,
-          height: 60,
+          width: 56,
+          height: 68,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

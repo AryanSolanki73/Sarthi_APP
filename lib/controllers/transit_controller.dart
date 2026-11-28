@@ -21,6 +21,8 @@ class TransitController extends ChangeNotifier {
   bool isLoading = true;
   String pickup = 'Satluj Hostel';
   String drop = 'J.C. Bose Block';
+  String? selectedPurpose;
+  String purposeDetails = '';
 
   List<Bus> buses = [];
   List<CartLocation> cartLocations = [];
@@ -288,15 +290,59 @@ class TransitController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setPurpose(String? value) {
+    selectedPurpose = value;
+    if (value != RideRequest.purposeOther) {
+      purposeDetails = '';
+    }
+    notifyListeners();
+  }
+
+  void setPurposeDetails(String value) {
+    purposeDetails = value;
+    notifyListeners();
+  }
+
+  /// Validates that a ride purpose is selected (and text details if "Other").
+  String? validatePurpose({String? purpose, String? details}) {
+    final effectivePurpose = (purpose ?? selectedPurpose)?.trim() ?? '';
+    if (effectivePurpose.isEmpty) {
+      return 'Please select a purpose for the EV cart ride.';
+    }
+    if (effectivePurpose == RideRequest.purposeOther) {
+      final effectiveDetails = (details ?? purposeDetails).trim();
+      if (effectiveDetails.isEmpty) {
+        return 'Please mention the reason for your ride.';
+      }
+    }
+    return null;
+  }
+
   /// Submits an EV Cart hailing request to Firebase.
-  Future<RideRequest> requestCart() async {
+  Future<RideRequest> requestCart({String? purpose, String? details}) async {
+    final effectivePurpose = (purpose ?? selectedPurpose)?.trim() ?? '';
+    final effectiveDetails = (details ?? purposeDetails).trim();
+    final validationError = validatePurpose(
+      purpose: effectivePurpose,
+      details: effectiveDetails,
+    );
+    if (validationError != null) {
+      throw ArgumentError(validationError);
+    }
+
     final request = await _service.createRideRequest(
       pickup: pickup,
       drop: drop,
+      purpose: effectivePurpose,
+      purposeDetails: effectivePurpose == RideRequest.purposeOther
+          ? effectiveDetails
+          : null,
     );
     if (!rides.any((r) => r.id == request.id)) {
       rides = [request, ...rides];
     }
+    selectedPurpose = null;
+    purposeDetails = '';
     notifyListeners();
     return request;
   }
@@ -314,6 +360,8 @@ class TransitController extends ChangeNotifier {
         userName: rides[idx].userName,
         userEmail: rides[idx].userEmail,
         status: 'cancelled',
+        purpose: rides[idx].purpose,
+        purposeDetails: rides[idx].purposeDetails,
         assignedCartId: rides[idx].assignedCartId,
         assignedCartName: rides[idx].assignedCartName,
         createdAt: rides[idx].createdAt,
