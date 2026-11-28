@@ -53,7 +53,15 @@ class FirebaseTransitService implements TransitService {
   CollectionReference<Map<String, dynamic>> get _ticketsRef =>
       _firestore.collection('tickets');
 
-  String get _currentUserId => _auth.currentUser?.uid ?? 'guest';
+  String? get _authenticatedUserId => _auth.currentUser?.uid;
+  String get _requireUserId {
+    final uid = _authenticatedUserId;
+    if (uid == null || uid.isEmpty) {
+      throw StateError('You must be signed in to perform this action.');
+    }
+    return uid;
+  }
+
   String get _currentUserName =>
       _auth.currentUser?.displayName ?? 'Student';
   String get _currentUserEmail => _auth.currentUser?.email ?? '';
@@ -73,11 +81,6 @@ class FirebaseTransitService implements TransitService {
   @override
   Future<List<Bus>> fetchBuses() async {
     final snapshot = await _busesRef.get();
-    if (snapshot.docs.isEmpty) {
-      await seedInitialDataIfEmpty();
-      final fresh = await _busesRef.get();
-      return fresh.docs.map((doc) => Bus.fromDoc(doc)).toList();
-    }
     return snapshot.docs
         .map((doc) => Bus.fromDoc(doc))
         .where((bus) => bus.isActive)
@@ -103,7 +106,8 @@ class FirebaseTransitService implements TransitService {
   /// Real-time stream of ride requests made by the signed-in student.
   @override
   Stream<List<RideRequest>> streamUserRides() {
-    final uid = _currentUserId;
+    final uid = _authenticatedUserId;
+    if (uid == null || uid.isEmpty) return Stream.value(const []);
     return _ridesRef
         .where('userId', isEqualTo: uid)
         .snapshots()
@@ -123,6 +127,7 @@ class FirebaseTransitService implements TransitService {
     required String purpose,
     String? purposeDetails,
   }) async {
+    final uid = _requireUserId;
     final now = DateTime.now();
     final docRef = _ridesRef.doc();
     final cleanPurpose = purpose.trim();
@@ -131,7 +136,7 @@ class FirebaseTransitService implements TransitService {
       id: docRef.id,
       pickup: pickup,
       drop: drop,
-      userId: _currentUserId,
+      userId: uid,
       userName: _currentUserName,
       userEmail: _currentUserEmail,
       status: 'pending',
@@ -163,6 +168,7 @@ class FirebaseTransitService implements TransitService {
     required String pickup,
     required String destination,
   }) async {
+    final uid = _requireUserId;
     // 1. Locate the bus document in Firestore
     DocumentReference<Map<String, dynamic>> busDocRef = _busesRef.doc(bus.id);
     DocumentSnapshot<Map<String, dynamic>> busSnapshot = await busDocRef.get();
@@ -260,7 +266,7 @@ class FirebaseTransitService implements TransitService {
       final ticket = Ticket(
         id: ticketId,
         bus: updatedBus,
-        userId: _currentUserId,
+        userId: uid,
         userName: _currentUserName,
         userEmail: _currentUserEmail,
         pickup: pickup,
@@ -278,7 +284,8 @@ class FirebaseTransitService implements TransitService {
   /// Real-time stream of booked tickets for the signed-in student.
   @override
   Stream<List<Ticket>> streamUserTickets() {
-    final uid = _currentUserId;
+    final uid = _authenticatedUserId;
+    if (uid == null || uid.isEmpty) return Stream.value(const []);
     return _ticketsRef
         .where('userId', isEqualTo: uid)
         .snapshots()

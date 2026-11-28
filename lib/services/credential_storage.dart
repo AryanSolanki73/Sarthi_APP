@@ -3,11 +3,14 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
-/// Helper service to save and retrieve credentials locally using a JSON file.
+/// Helper service to remember the last signed-in email locally.
+///
+/// Passwords are never persisted to disk; Firebase Auth manages session tokens
+/// securely across app restarts.
 class CredentialStorage {
   static const String _fileName = 'credentials.json';
 
-  /// Returns the credentials file object from local app storage.
+  /// Returns the preferences file object from local app storage.
   static Future<File?> _getFile() async {
     try {
       if (Platform.environment.containsKey('FLUTTER_TEST')) {
@@ -20,25 +23,22 @@ class CredentialStorage {
     }
   }
 
-  /// Saves the email and password to the local JSON file.
+  /// Saves only the user's non-sensitive email address locally.
   static Future<void> saveCredentials({
     required String email,
-    required String password,
   }) async {
     try {
       final file = await _getFile();
       if (file == null) return;
-      final data = jsonEncode({
-        'email': email,
-        'password': password,
-      });
+      final data = jsonEncode({'email': email.trim()});
       await file.writeAsString(data, flush: true);
     } catch (_) {
       // In case of permission or IO failure, continue without crashing.
     }
   }
 
-  /// Reads and returns saved credentials from the local JSON file.
+  /// Reads the last saved email address and purges any legacy plaintext
+  /// password field from disk.
   static Future<Map<String, String>?> loadCredentials() async {
     try {
       final file = await _getFile();
@@ -53,19 +53,24 @@ class CredentialStorage {
 
       final dynamic decoded = jsonDecode(content);
       if (decoded is Map<String, dynamic>) {
-        return {
-          'email': decoded['email'] as String? ?? '',
-          'password': decoded['password'] as String? ?? '',
-        };
+        final email = (decoded['email'] as String? ?? '').trim();
+        if (decoded.containsKey('password')) {
+          if (email.isNotEmpty) {
+            await saveCredentials(email: email);
+          } else {
+            await clearCredentials();
+          }
+        }
+        if (email.isEmpty) return null;
+        return {'email': email};
       }
       return null;
-    } catch (e) {
-      // If the file is unreadable or malformed, return null.
+    } catch (_) {
       return null;
     }
   }
 
-  /// Deletes the credentials file from local storage.
+  /// Deletes the stored email file from local storage.
   static Future<void> clearCredentials() async {
     try {
       final file = await _getFile();
@@ -75,4 +80,3 @@ class CredentialStorage {
     } catch (_) {}
   }
 }
-

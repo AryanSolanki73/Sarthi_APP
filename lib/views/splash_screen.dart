@@ -119,29 +119,8 @@ class _SplashScreenState extends State<SplashScreen> {
           return false;
         }
       }
-
-      final saved = await CredentialStorage.loadCredentials();
-      if (saved == null) return false;
-
-      final email = saved['email']?.trim() ?? '';
-      final password = saved['password'] ?? '';
-
-      if (email.isNotEmpty && password.isNotEmpty) {
-        if (!email.toLowerCase().endsWith('@iitrpr.ac.in')) {
-          await CredentialStorage.clearCredentials();
-          return false;
-        }
-        if (FirebaseAuth.instance.currentUser == null) {
-          await FirebaseAuth.instance.signInWithEmailAndPassword(
-            email: email,
-            password: password,
-          );
-        }
-        return FirebaseAuth.instance.currentUser != null;
-      }
     } catch (e) {
       debugPrint('Auto sign-in check failed: $e');
-      await CredentialStorage.clearCredentials();
     }
     return false;
   }

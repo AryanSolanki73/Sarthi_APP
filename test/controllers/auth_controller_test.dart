@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sarthi_app/controllers/auth_controller.dart';
 import 'package:sarthi_app/models/user_profile.dart';
-import 'package:sarthi_app/services/auth_service.dart';
+import '../helpers/mock_auth_service.dart';
 
 void main() {
   group('AuthController Unit Tests', () {

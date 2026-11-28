@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sarthi_app/controllers/auth_controller.dart';
 import 'package:sarthi_app/models/user_profile.dart';
-import 'package:sarthi_app/services/auth_service.dart';
 import 'package:sarthi_app/views/login_page.dart';
+import '../helpers/mock_auth_service.dart';
 
 void main() {
   group('LoginPage Google Sign-In Domain Restriction Tests', () {

@@ -211,10 +211,6 @@ class TransitController extends ChangeNotifier {
     isLoading = true;
     notifyListeners();
 
-    try {
-      await _service.seedInitialDataIfEmpty();
-    } catch (_) {}
-
     _subscribeToFirebaseStreams();
 
     try {

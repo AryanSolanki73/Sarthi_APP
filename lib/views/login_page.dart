@@ -54,13 +54,12 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  /// Loads saved user credentials from local secure storage.
+  /// Loads the last signed-in email from local storage.
   Future<void> _loadSavedCredentials() async {
     final credentials = await CredentialStorage.loadCredentials();
     if (credentials != null && mounted) {
       setState(() {
         _emailController.text = credentials['email'] ?? '';
-        _passwordController.text = credentials['password'] ?? '';
       });
     }
   }
@@ -101,7 +100,7 @@ class _LoginPageState extends State<LoginPage> {
 
     try {
       await _authController.signIn(email: email, password: password);
-      await CredentialStorage.saveCredentials(email: email, password: password);
+      await CredentialStorage.saveCredentials(email: email);
 
       final user = FirebaseAuth.instance.currentUser;
       if (user != null) {
