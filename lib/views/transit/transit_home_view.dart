@@ -359,54 +359,63 @@ class _TransitHomeViewState extends State<TransitHomeView> {
       }
     }
 
-    return Column(
-      children: [
-        Expanded(
-          child: CampusMapView(
-            pickupLocation: _controller.pickup,
-            dropLocation: _controller.drop,
-            cartLocations: _controller.cartLocations,
-            onSelectStop: (stop) {
-              if (stop != _controller.pickup) {
-                _controller.setDrop(stop);
-              }
-            },
-          ),
-        ),
-        Flexible(
-          flex: 0,
-          child: Container(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(context).size.height * 0.58,
-            ),
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.08),
-                  blurRadius: 16,
-                  offset: const Offset(0, -4),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final keyboardOpen = MediaQuery.of(context).viewInsets.bottom > 0;
+        final maxSheetHeight = keyboardOpen
+            ? constraints.maxHeight
+            : constraints.maxHeight * 0.62;
+
+        return Column(
+          children: [
+            if (!keyboardOpen)
+              Expanded(
+                child: CampusMapView(
+                  pickupLocation: _controller.pickup,
+                  dropLocation: _controller.drop,
+                  cartLocations: _controller.cartLocations,
+                  onSelectStop: (stop) {
+                    if (stop != _controller.pickup) {
+                      _controller.setDrop(stop);
+                    }
+                  },
                 ),
-              ],
-            ),
-            child: SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              child: activeRide != null
-                  ? _activeRideCard(activeRide)
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (latestNoticeRide != null)
-                          _rideNoticeBanner(latestNoticeRide),
-                        _cartBookingForm(),
-                      ],
+              ),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxSheetHeight),
+              child: Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(24)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.08),
+                      blurRadius: 16,
+                      offset: const Offset(0, -4),
                     ),
+                  ],
+                ),
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  child: activeRide != null
+                      ? _activeRideCard(activeRide)
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (latestNoticeRide != null)
+                              _rideNoticeBanner(latestNoticeRide),
+                            _cartBookingForm(),
+                          ],
+                        ),
+                ),
+              ),
             ),
-          ),
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
 
