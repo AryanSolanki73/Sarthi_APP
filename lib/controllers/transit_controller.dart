@@ -316,11 +316,37 @@ class TransitController extends ChangeNotifier {
       pickup: pickup,
       destination: destination,
     );
+    for (final existing in tickets) {
+      if (existing.isActive && existing.id != ticket.id) {
+        existing.status = 'Cancelled';
+      }
+    }
     if (!tickets.any((t) => t.id == ticket.id)) {
       tickets = [ticket, ...tickets];
     }
     notifyListeners();
     return ticket;
+  }
+
+  /// Confirms a booked bus ticket using the driver's QR code or a ticket/bus number.
+  Future<Ticket> confirmBusTicket({
+    required Ticket ticket,
+    required String code,
+    String method = 'qr_scan',
+  }) async {
+    final confirmed = await _service.confirmBusTicket(
+      ticket: ticket,
+      code: code,
+      method: method,
+    );
+    final idx = tickets.indexWhere((t) => t.id == confirmed.id);
+    if (idx != -1) {
+      tickets[idx] = confirmed;
+    } else {
+      tickets = [confirmed, ...tickets];
+    }
+    notifyListeners();
+    return confirmed;
   }
 
   @override
