@@ -161,5 +161,108 @@ void main() {
       expect(find.text('EV Cart Operations Dashboard'), findsOneWidget);
       expect(find.text('EV Cart Admin'), findsOneWidget);
     });
+
+    testWidgets('Collapsible sidebar renders all basic options and toggles between expanded and compact',
+        (tester) async {
+      tester.view.physicalSize = const Size(1280, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      const profile = AdminProfile(
+        uid: 'super_admin_test',
+        email: 'admin@sarthi.edu',
+        role: AdminRole.superAdmin,
+        name: 'System Admin',
+      );
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: AdminDashboardScreen(adminProfile: profile),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Verify basic options are visible when expanded
+      expect(find.text('System Overview'), findsWidgets);
+      expect(find.text('Bus Admin Portal'), findsWidgets);
+      expect(find.text('EV Admin Portal'), findsWidgets);
+      expect(find.text('Bus Schedules'), findsWidgets);
+      expect(find.text('Bus Fleet Records'), findsWidgets);
+      expect(find.text('Tickets & Passes'), findsWidgets);
+      expect(find.text('EV Cart Locations'), findsWidgets);
+      expect(find.text('Rides & Bookings'), findsWidgets);
+      expect(find.text('Students Directory'), findsWidgets);
+      expect(find.text('Drivers Registry'), findsWidgets);
+      expect(find.text('IIT Ropar Campus'), findsWidgets);
+
+      // Verify collapse button is present and tap it
+      final collapseBtn = find.byTooltip('Collapse sidebar');
+      expect(collapseBtn, findsWidgets);
+      await tester.tap(collapseBtn.first);
+      await tester.pumpAndSettle();
+
+      // Now sidebar should be collapsed: text labels inside sidebar disappear
+      expect(find.byTooltip('Expand sidebar'), findsWidgets);
+
+      // Tap expand button to restore
+      final expandBtn = find.byTooltip('Expand sidebar');
+      await tester.tap(expandBtn.first);
+      await tester.pumpAndSettle();
+
+      // Labels are visible again
+      expect(find.text('System Overview'), findsWidgets);
+      expect(find.text('Bus Schedules'), findsWidgets);
+      expect(find.text('EV Cart Locations'), findsWidgets);
+    });
+
+    testWidgets('Mobile drawer provides full navigation options for admin portal',
+        (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      const profile = AdminProfile(
+        uid: 'super_admin_mobile',
+        email: 'admin@sarthi.edu',
+        role: AdminRole.superAdmin,
+        name: 'System Admin',
+      );
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: AdminDashboardScreen(adminProfile: profile),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Open drawer using the menu button
+      final menuBtn = find.byTooltip('Open navigation menu');
+      expect(menuBtn, findsOneWidget);
+      await tester.tap(menuBtn);
+      await tester.pumpAndSettle();
+
+      // Verify drawer contains basic navigation items
+      expect(find.text('System Overview'), findsWidgets);
+      expect(find.text('Bus Admin Portal'), findsWidgets);
+      expect(find.text('EV Admin Portal'), findsWidgets);
+      expect(find.text('Bus Schedules'), findsWidgets);
+      expect(find.text('EV Cart Locations'), findsWidgets);
+      expect(find.text('Students Directory'), findsWidgets);
+
+      // Close drawer
+      final closeBtn = find.byTooltip('Close menu');
+      expect(closeBtn, findsOneWidget);
+      await tester.tap(closeBtn);
+      await tester.pumpAndSettle();
+
+      // Drawer is closed
+      expect(find.byTooltip('Close menu'), findsNothing);
+    });
   });
 }

@@ -5,7 +5,11 @@ import 'package:flutter/material.dart';
 
 import '../auth/admin_auth_service.dart';
 import '../models/admin_role.dart';
+import '../widgets/admin_collapsible_sidebar.dart';
+import 'admin_dashboard_screen.dart';
 import 'admin_login_screen.dart';
+import 'bus_admin_dashboard_screen.dart';
+import 'bus_schedule_screen.dart';
 import 'student_management_screen.dart';
 import 'transit_management_screens.dart';
 
@@ -37,6 +41,57 @@ class _EvAdminDashboardScreenState extends State<EvAdminDashboardScreen> {
 
   late Future<_EvMetricsData> _metricsFuture;
   late AdminProfile _profile;
+  bool _isSidebarCollapsed = false;
+
+  void _toggleSidebar() {
+    setState(() {
+      _isSidebarCollapsed = !_isSidebarCollapsed;
+    });
+  }
+
+  void _openOverview() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => AdminDashboardScreen(
+          adminProfile: _profile.copyWith(role: AdminRole.superAdmin),
+        ),
+      ),
+    );
+  }
+
+  void _openBusAdminDashboard() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BusAdminDashboardScreen(
+          adminProfile: _profile.copyWith(role: AdminRole.busAdmin),
+        ),
+      ),
+    );
+  }
+
+  void _openBusSchedules() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const BusScheduleScreen(),
+      ),
+    );
+  }
+
+  void _openBusFleet() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const BusManagementScreen(),
+      ),
+    );
+  }
+
+  void _openTickets() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const TicketManagementScreen(),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -146,37 +201,40 @@ class _EvAdminDashboardScreenState extends State<EvAdminDashboardScreen> {
               : Drawer(
                   backgroundColor: Colors.white,
                   surfaceTintColor: Colors.transparent,
-                  child: SafeArea(
-                    child: _EvSidebar(
-                      profile: _profile,
-                      onOpenCartLocations: () {
-                        Navigator.of(context).pop();
-                        _openCartLocations();
-                      },
-                      onOpenRides: () {
-                        Navigator.of(context).pop();
-                        _openRides();
-                      },
-                      onOpenStudents: () {
-                        Navigator.of(context).pop();
-                        _openStudents();
-                      },
-                      isDrawer: true,
-                      onClose: () => Navigator.of(context).pop(),
-                      onSignOut: () {
-                        Navigator.of(context).pop();
-                        _signOut();
-                      },
-                    ),
+                  child: AdminCollapsibleSidebar(
+                    profile: _profile,
+                    currentSection: AdminSidebarSection.evDashboard,
+                    isDrawer: true,
+                    onClose: () => Navigator.of(context).pop(),
+                    onSignOut: _signOut,
+                    onOpenOverview: _openOverview,
+                    onOpenBusDashboard: _openBusAdminDashboard,
+                    onOpenEvDashboard: () {},
+                    onOpenBusSchedules: _openBusSchedules,
+                    onOpenBusFleet: _openBusFleet,
+                    onOpenCartLocations: _openCartLocations,
+                    onOpenRides: _openRides,
+                    onOpenTickets: _openTickets,
+                    onOpenStudents: _openStudents,
                   ),
                 ),
           body: Row(
             children: [
               if (showSidebar)
-                _EvSidebar(
+                AdminCollapsibleSidebar(
                   profile: _profile,
+                  currentSection: AdminSidebarSection.evDashboard,
+                  isCollapsed: _isSidebarCollapsed,
+                  onToggleCollapse: _toggleSidebar,
+                  onSignOut: _signOut,
+                  onOpenOverview: _openOverview,
+                  onOpenBusDashboard: _openBusAdminDashboard,
+                  onOpenEvDashboard: () {},
+                  onOpenBusSchedules: _openBusSchedules,
+                  onOpenBusFleet: _openBusFleet,
                   onOpenCartLocations: _openCartLocations,
                   onOpenRides: _openRides,
+                  onOpenTickets: _openTickets,
                   onOpenStudents: _openStudents,
                 ),
               Expanded(
@@ -188,6 +246,8 @@ class _EvAdminDashboardScreenState extends State<EvAdminDashboardScreen> {
                       showMenuButton: !showSidebar,
                       onOpenSidebar: () =>
                           _scaffoldKey.currentState?.openDrawer(),
+                      onToggleSidebar: _toggleSidebar,
+                      isSidebarCollapsed: _isSidebarCollapsed,
                     ),
                     Expanded(
                       child: SingleChildScrollView(
@@ -243,12 +303,16 @@ class _EvTopBar extends StatelessWidget {
     required this.onSignOut,
     this.showMenuButton = false,
     this.onOpenSidebar,
+    this.onToggleSidebar,
+    this.isSidebarCollapsed = false,
   });
 
   final AdminProfile profile;
   final VoidCallback onSignOut;
   final bool showMenuButton;
   final VoidCallback? onOpenSidebar;
+  final VoidCallback? onToggleSidebar;
+  final bool isSidebarCollapsed;
 
   @override
   Widget build(BuildContext context) {
@@ -266,6 +330,16 @@ class _EvTopBar extends StatelessWidget {
               tooltip: 'Open navigation menu',
               icon: const Icon(Icons.menu, color: _ink),
               onPressed: onOpenSidebar,
+            ),
+            const SizedBox(width: 4),
+          ] else if (onToggleSidebar != null) ...[
+            IconButton(
+              tooltip: isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar',
+              icon: Icon(
+                isSidebarCollapsed ? Icons.menu_rounded : Icons.menu_open_rounded,
+                color: _ink,
+              ),
+              onPressed: onToggleSidebar,
             ),
             const SizedBox(width: 4),
           ],
@@ -328,270 +402,6 @@ class _EvTopBar extends StatelessWidget {
             icon: const Icon(Icons.logout),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _EvSidebar extends StatelessWidget {
-  const _EvSidebar({
-    required this.profile,
-    required this.onOpenCartLocations,
-    required this.onOpenRides,
-    required this.onOpenStudents,
-    this.isDrawer = false,
-    this.onClose,
-    this.onSignOut,
-  });
-
-  final AdminProfile profile;
-  final VoidCallback onOpenCartLocations;
-  final VoidCallback onOpenRides;
-  final VoidCallback onOpenStudents;
-  final bool isDrawer;
-  final VoidCallback? onClose;
-  final VoidCallback? onSignOut;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: isDrawer ? null : 248,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: isDrawer ? null : const Border(right: BorderSide(color: _line)),
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 18),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          return SingleChildScrollView(
-            child: ConstrainedBox(
-              constraints: constraints.hasBoundedHeight
-                  ? BoxConstraints(minHeight: constraints.maxHeight)
-                  : const BoxConstraints(),
-              child: IntrinsicHeight(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            color: _evTeal,
-                            borderRadius: BorderRadius.circular(13),
-                          ),
-                          child: const Icon(
-                            Icons.electric_car_rounded,
-                            color: Colors.white,
-                            size: 24,
-                          ),
-                        ),
-                        const SizedBox(width: 11),
-                        const Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'SARTHI',
-                                style: TextStyle(
-                                  color: _ink,
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              Text(
-                                'EV CONTROL',
-                                style: TextStyle(
-                                  color: _evTeal,
-                                  fontSize: 10,
-                                  letterSpacing: 1.2,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (isDrawer && onClose != null)
-                          IconButton(
-                            tooltip: 'Close menu',
-                            icon: const Icon(Icons.close, color: _muted, size: 20),
-                            onPressed: onClose,
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-                    const Padding(
-                      padding: EdgeInsets.only(left: 12, bottom: 8),
-                      child: Text(
-                        'EV WORKSPACE',
-                        style: TextStyle(
-                          color: _muted,
-                          fontSize: 10,
-                          letterSpacing: 1.3,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    _EvSidebarItem(
-                      icon: Icons.grid_view_rounded,
-                      label: 'Overview',
-                      selected: true,
-                      onTap: isDrawer ? onClose : null,
-                    ),
-                    _EvSidebarItem(
-                      icon: Icons.electric_car_outlined,
-                      label: 'EV Cart Locations',
-                      onTap: onOpenCartLocations,
-                    ),
-                    _EvSidebarItem(
-                      icon: Icons.route_rounded,
-                      label: 'Rides & Bookings',
-                      onTap: onOpenRides,
-                    ),
-                    _EvSidebarItem(
-                      icon: Icons.people_outline,
-                      label: 'Student Directory',
-                      onTap: onOpenStudents,
-                    ),
-                    const Spacer(),
-                    const SizedBox(height: 20),
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF7FAF8),
-                        border: Border.all(color: _line),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'OPERATING ZONE',
-                            style: TextStyle(
-                              color: _muted,
-                              fontSize: 9,
-                              letterSpacing: 1,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          SizedBox(height: 6),
-                          Text(
-                            'IIT Ropar Campus',
-                            style: TextStyle(
-                              color: _ink,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12,
-                            ),
-                          ),
-                          SizedBox(height: 4),
-                          Text(
-                            'On-demand electric shuttle service',
-                            style: TextStyle(color: _muted, fontSize: 10),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    const Divider(color: _line),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        _EvAvatar(name: profile.name, email: profile.email, size: 36),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                profile.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: _ink,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 11,
-                                ),
-                              ),
-                              Text(
-                                profile.email,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: _muted,
-                                  fontSize: 10,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (onSignOut != null)
-                          IconButton(
-                            tooltip: 'Sign out',
-                            icon: const Icon(Icons.logout, color: _muted, size: 18),
-                            onPressed: onSignOut,
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _EvSidebarItem extends StatelessWidget {
-  const _EvSidebarItem({
-    required this.icon,
-    required this.label,
-    this.selected = false,
-    this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          margin: const EdgeInsets.only(bottom: 4),
-          decoration: BoxDecoration(
-            color: selected ? _evMint : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                icon,
-                color: selected ? _evTeal : _muted,
-                size: 20,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    color: selected ? _evTeal : _ink,
-                    fontSize: 12,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

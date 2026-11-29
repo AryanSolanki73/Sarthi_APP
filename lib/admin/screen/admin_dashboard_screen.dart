@@ -11,6 +11,7 @@ import 'bus_schedule_screen.dart';
 import 'ev_admin_dashboard_screen.dart';
 import 'student_management_screen.dart';
 import 'transit_management_screens.dart';
+import '../widgets/admin_collapsible_sidebar.dart';
 
 const _green = Color(0xFF087F5B);
 const _mint = Color(0xFFE7F6EF);
@@ -20,11 +21,7 @@ const _line = Color(0xFFE7ECE9);
 const _pageBackground = Color(0xFFF5F7F6);
 
 class AdminDashboardScreen extends StatefulWidget {
-  const AdminDashboardScreen({
-    super.key,
-    this.adminProfile,
-    this.firestore,
-  });
+  const AdminDashboardScreen({super.key, this.adminProfile, this.firestore});
 
   final AdminProfile? adminProfile;
   final FirebaseFirestore? firestore;
@@ -38,26 +35,35 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   late Future<_DashboardMetrics> _metrics;
   late final AdminProfile _profile;
+  bool _isSidebarCollapsed = false;
 
-  String get _adminEmail =>
-      _profile.email.isNotEmpty
-          ? _profile.email
-          : (Firebase.apps.isNotEmpty
-              ? (FirebaseAuth.instance.currentUser?.email ?? 'Admin')
-              : 'Admin');
+  void _toggleSidebar() {
+    setState(() {
+      _isSidebarCollapsed = !_isSidebarCollapsed;
+    });
+  }
+
+  String get _adminEmail => _profile.email.isNotEmpty
+      ? _profile.email
+      : (Firebase.apps.isNotEmpty
+            ? (FirebaseAuth.instance.currentUser?.email ?? 'Admin')
+            : 'Admin');
 
   @override
   void initState() {
     super.initState();
-    _firestore = widget.firestore ??
+    _firestore =
+        widget.firestore ??
         (Firebase.apps.isNotEmpty ? FirebaseFirestore.instance : null);
-    _profile = widget.adminProfile ??
+    _profile =
+        widget.adminProfile ??
         AdminProfile(
           uid: Firebase.apps.isNotEmpty
               ? (FirebaseAuth.instance.currentUser?.uid ?? 'admin')
               : 'admin',
           email: Firebase.apps.isNotEmpty
-              ? (FirebaseAuth.instance.currentUser?.email ?? 'admin@iitrpr.ac.in')
+              ? (FirebaseAuth.instance.currentUser?.email ??
+                    'admin@iitrpr.ac.in')
               : 'admin@iitrpr.ac.in',
           role: AdminRole.superAdmin,
           name: 'System Admin',
@@ -132,6 +138,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     );
   }
 
+  void _openBusFleet() =>
+      _openManagementScreen(const BusManagementScreen());
+
   void _openStudents() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const StudentManagementScreen()),
@@ -150,11 +159,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   void _openBusSchedules() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const BusScheduleScreen(),
-      ),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const BusScheduleScreen()));
   }
 
   void _refresh() {
@@ -174,58 +181,41 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               : Drawer(
                   backgroundColor: Colors.white,
                   surfaceTintColor: Colors.transparent,
-                  child: SafeArea(
-                    child: _DashboardSidebar(
-                      adminEmail: _adminEmail,
-                      onOpenBusDashboard: () {
-                        Navigator.of(context).pop();
-                        _openBusAdminDashboard();
-                      },
-                      onOpenEvDashboard: () {
-                        Navigator.of(context).pop();
-                        _openEvAdminDashboard();
-                      },
-                      onOpenStudents: () {
-                        Navigator.of(context).pop();
-                        _openStudents();
-                      },
-                      onOpenBusSchedules: () {
-                        Navigator.of(context).pop();
-                        _openBusSchedules();
-                      },
-                      onOpenCartLocations: () {
-                        Navigator.of(context).pop();
-                        _openCartLocations();
-                      },
-                      onOpenRides: () {
-                        Navigator.of(context).pop();
-                        _openRides();
-                      },
-                      onOpenTickets: () {
-                        Navigator.of(context).pop();
-                        _openTickets();
-                      },
-                      isDrawer: true,
-                      onClose: () => Navigator.of(context).pop(),
-                      onSignOut: () {
-                        Navigator.of(context).pop();
-                        _signOut();
-                      },
-                    ),
+                  child: AdminCollapsibleSidebar(
+                    profile: _profile,
+                    currentSection: AdminSidebarSection.overview,
+                    isDrawer: true,
+                    onClose: () => Navigator.of(context).pop(),
+                    onSignOut: _signOut,
+                    onOpenOverview: () {},
+                    onOpenBusDashboard: _openBusAdminDashboard,
+                    onOpenEvDashboard: _openEvAdminDashboard,
+                    onOpenBusSchedules: _openBusSchedules,
+                    onOpenBusFleet: _openBusFleet,
+                    onOpenCartLocations: _openCartLocations,
+                    onOpenRides: _openRides,
+                    onOpenTickets: _openTickets,
+                    onOpenStudents: _openStudents,
                   ),
                 ),
           body: Row(
             children: [
               if (showSidebar)
-                _DashboardSidebar(
-                  adminEmail: _adminEmail,
+                AdminCollapsibleSidebar(
+                  profile: _profile,
+                  currentSection: AdminSidebarSection.overview,
+                  isCollapsed: _isSidebarCollapsed,
+                  onToggleCollapse: _toggleSidebar,
+                  onSignOut: _signOut,
+                  onOpenOverview: () {},
                   onOpenBusDashboard: _openBusAdminDashboard,
                   onOpenEvDashboard: _openEvAdminDashboard,
-                  onOpenStudents: _openStudents,
                   onOpenBusSchedules: _openBusSchedules,
+                  onOpenBusFleet: _openBusFleet,
                   onOpenCartLocations: _openCartLocations,
                   onOpenRides: _openRides,
                   onOpenTickets: _openTickets,
+                  onOpenStudents: _openStudents,
                 ),
               Expanded(
                 child: Column(
@@ -236,6 +226,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       showMenuButton: !showSidebar,
                       onOpenSidebar: () =>
                           _scaffoldKey.currentState?.openDrawer(),
+                      onToggleSidebar: _toggleSidebar,
+                      isSidebarCollapsed: _isSidebarCollapsed,
                       onOpenBusDashboard: _openBusAdminDashboard,
                       onOpenEvDashboard: _openEvAdminDashboard,
                     ),
@@ -258,6 +250,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                               onOpenEvDashboard: _openEvAdminDashboard,
                               onOpenStudents: _openStudents,
                               onOpenBusSchedules: _openBusSchedules,
+                              onOpenBusFleet: _openBusFleet,
                               onOpenCartLocations: _openCartLocations,
                               onOpenRides: _openRides,
                               onOpenTickets: _openTickets,
@@ -291,321 +284,6 @@ class _DashboardMetrics {
   final int? locationRecords;
 }
 
-class _DashboardSidebar extends StatelessWidget {
-  const _DashboardSidebar({
-    required this.adminEmail,
-    required this.onOpenBusDashboard,
-    required this.onOpenEvDashboard,
-    required this.onOpenStudents,
-    required this.onOpenBusSchedules,
-    required this.onOpenCartLocations,
-    required this.onOpenRides,
-    required this.onOpenTickets,
-    this.isDrawer = false,
-    this.onClose,
-    this.onSignOut,
-  });
-
-  final String adminEmail;
-  final VoidCallback onOpenBusDashboard;
-  final VoidCallback onOpenEvDashboard;
-  final VoidCallback onOpenStudents;
-  final VoidCallback onOpenBusSchedules;
-  final VoidCallback onOpenCartLocations;
-  final VoidCallback onOpenRides;
-  final VoidCallback onOpenTickets;
-  final bool isDrawer;
-  final VoidCallback? onClose;
-  final VoidCallback? onSignOut;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: isDrawer ? null : 248,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: isDrawer ? null : const Border(right: BorderSide(color: _line)),
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 18),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          return SingleChildScrollView(
-            child: ConstrainedBox(
-              constraints: constraints.hasBoundedHeight
-                  ? BoxConstraints(minHeight: constraints.maxHeight)
-                  : const BoxConstraints(),
-              child: IntrinsicHeight(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: _green,
-                            borderRadius: BorderRadius.circular(13),
-                          ),
-                          child: const Icon(
-                            Icons.alt_route,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(width: 11),
-                        const Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'SARTHI',
-                              style: TextStyle(
-                                color: _ink,
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            Text(
-                              'TRANSIT CONTROL',
-                              style: TextStyle(
-                                color: _muted,
-                                fontSize: 9,
-                                letterSpacing: 1.2,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (isDrawer && onClose != null) ...[
-                          const Spacer(),
-                          IconButton(
-                            tooltip: 'Close menu',
-                            icon: const Icon(
-                              Icons.close,
-                              color: _muted,
-                              size: 20,
-                            ),
-                            onPressed: onClose,
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-                    const Padding(
-                      padding: EdgeInsets.only(left: 12, bottom: 8),
-                      child: Text(
-                        'DASHBOARDS',
-                        style: TextStyle(
-                          color: _muted,
-                          fontSize: 10,
-                          letterSpacing: 1.3,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    _SidebarItem(
-                      icon: Icons.grid_view_rounded,
-                      label: 'System Overview',
-                      selected: true,
-                      onTap: isDrawer ? onClose : null,
-                    ),
-                    _SidebarItem(
-                      icon: Icons.directions_bus_rounded,
-                      label: 'Bus Admin Portal',
-                      onTap: () {
-                        if (isDrawer && onClose != null) onClose!();
-                        onOpenBusDashboard();
-                      },
-                    ),
-                    _SidebarItem(
-                      icon: Icons.electric_car_rounded,
-                      label: 'EV Admin Portal',
-                      onTap: () {
-                        if (isDrawer && onClose != null) onClose!();
-                        onOpenEvDashboard();
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    const Padding(
-                      padding: EdgeInsets.only(left: 12, bottom: 8),
-                      child: Text(
-                        'TRANSIT MODULES',
-                        style: TextStyle(
-                          color: _muted,
-                          fontSize: 10,
-                          letterSpacing: 1.3,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    _SidebarItem(
-                      icon: Icons.people_outline,
-                      label: 'Students',
-                      onTap: onOpenStudents,
-                    ),
-                    _SidebarItem(
-                      icon: Icons.electric_car_outlined,
-                      label: 'EV Cart Locations',
-                      onTap: onOpenCartLocations,
-                    ),
-                    _SidebarItem(
-                      icon: Icons.directions_bus_outlined,
-                      label: 'Bus Schedules',
-                      onTap: () {
-                        if (isDrawer && onClose != null) onClose!();
-                        onOpenBusSchedules();
-                      },
-                    ),
-                    _SidebarItem(
-                      icon: Icons.confirmation_number_outlined,
-                      label: 'Rides & Bookings',
-                      onTap: onOpenRides,
-                    ),
-                    _SidebarItem(
-                      icon: Icons.receipt_long_outlined,
-                      label: 'Tickets',
-                      onTap: onOpenTickets,
-                    ),
-                    const _SidebarItem(
-                      icon: Icons.badge_outlined,
-                      label: 'Drivers',
-                      unavailable: true,
-                    ),
-                    const Spacer(),
-                    const SizedBox(height: 20),
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF7FAF8),
-                        border: Border.all(color: _line),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'OPERATING AREA',
-                            style: TextStyle(
-                              color: _muted,
-                              fontSize: 9,
-                              letterSpacing: 1,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          SizedBox(height: 7),
-                          Text(
-                            'IIT Ropar Campus',
-                            style: TextStyle(
-                              color: _ink,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12,
-                            ),
-                          ),
-                          SizedBox(height: 4),
-                          Text(
-                            'Campus mobility services',
-                            style: TextStyle(color: _muted, fontSize: 10),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    const Divider(color: _line),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        _AdminAvatar(email: adminEmail, size: 36),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            adminEmail,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: _ink,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ),
-                        if (onSignOut != null)
-                          IconButton(
-                            tooltip: 'Sign out',
-                            icon: const Icon(
-                              Icons.logout,
-                              color: _muted,
-                              size: 18,
-                            ),
-                            onPressed: onSignOut,
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _SidebarItem extends StatelessWidget {
-  const _SidebarItem({
-    required this.icon,
-    required this.label,
-    this.selected = false,
-    this.unavailable = false,
-    this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final bool unavailable;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = selected ? _green : (unavailable ? _muted : _ink);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Material(
-        color: selected ? _mint : Colors.transparent,
-        borderRadius: BorderRadius.circular(11),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(11),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            child: Row(
-              children: [
-                Icon(icon, size: 18, color: color),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      color: color,
-                      fontSize: 12,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    ),
-                  ),
-                ),
-                if (unavailable)
-                  const Text(
-                    'Soon',
-                    style: TextStyle(color: _muted, fontSize: 9),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _DashboardTopBar extends StatelessWidget {
   const _DashboardTopBar({
     required this.adminEmail,
@@ -614,6 +292,8 @@ class _DashboardTopBar extends StatelessWidget {
     required this.onOpenEvDashboard,
     this.showMenuButton = false,
     this.onOpenSidebar,
+    this.onToggleSidebar,
+    this.isSidebarCollapsed = false,
   });
 
   final String adminEmail;
@@ -622,6 +302,8 @@ class _DashboardTopBar extends StatelessWidget {
   final VoidCallback onOpenEvDashboard;
   final bool showMenuButton;
   final VoidCallback? onOpenSidebar;
+  final VoidCallback? onToggleSidebar;
+  final bool isSidebarCollapsed;
 
   @override
   Widget build(BuildContext context) {
@@ -641,6 +323,16 @@ class _DashboardTopBar extends StatelessWidget {
               onPressed: onOpenSidebar,
             ),
             const SizedBox(width: 4),
+          ] else if (onToggleSidebar != null) ...[
+            IconButton(
+              tooltip: isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar',
+              icon: Icon(
+                isSidebarCollapsed ? Icons.menu_rounded : Icons.menu_open_rounded,
+                color: _ink,
+              ),
+              onPressed: onToggleSidebar,
+            ),
+            const SizedBox(width: 4),
           ],
           Flexible(
             child: SingleChildScrollView(
@@ -649,14 +341,20 @@ class _DashboardTopBar extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (MediaQuery.sizeOf(context).width >= 600)
-                    const Text('Workspace  /  ', style: TextStyle(color: _muted)),
+                    const Text(
+                      'Workspace  /  ',
+                      style: TextStyle(color: _muted),
+                    ),
                   const Text(
                     'Overview',
                     style: TextStyle(color: _ink, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(width: 10),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: _mint,
                       borderRadius: BorderRadius.circular(10),
@@ -683,7 +381,10 @@ class _DashboardTopBar extends StatelessWidget {
               style: OutlinedButton.styleFrom(
                 foregroundColor: const Color(0xFF1D6F42),
                 visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
               ),
             ),
             const SizedBox(width: 8),
@@ -694,7 +395,10 @@ class _DashboardTopBar extends StatelessWidget {
               style: OutlinedButton.styleFrom(
                 foregroundColor: const Color(0xFF0F766E),
                 visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
               ),
             ),
             const SizedBox(width: 14),
@@ -732,6 +436,7 @@ class _DashboardContent extends StatelessWidget {
     required this.onOpenEvDashboard,
     required this.onOpenStudents,
     required this.onOpenBusSchedules,
+    required this.onOpenBusFleet,
     required this.onOpenCartLocations,
     required this.onOpenRides,
     required this.onOpenTickets,
@@ -744,6 +449,7 @@ class _DashboardContent extends StatelessWidget {
   final VoidCallback onOpenEvDashboard;
   final VoidCallback onOpenStudents;
   final VoidCallback onOpenBusSchedules;
+  final VoidCallback onOpenBusFleet;
   final VoidCallback onOpenCartLocations;
   final VoidCallback onOpenRides;
   final VoidCallback onOpenTickets;
@@ -847,6 +553,7 @@ class _DashboardContent extends StatelessWidget {
           onOpenEvDashboard: onOpenEvDashboard,
           onOpenStudents: onOpenStudents,
           onOpenBusSchedules: onOpenBusSchedules,
+          onOpenBusFleet: onOpenBusFleet,
           onOpenCartLocations: onOpenCartLocations,
           onOpenRides: onOpenRides,
           onOpenTickets: onOpenTickets,
@@ -1329,6 +1036,7 @@ class _ManagementSection extends StatelessWidget {
     required this.onOpenEvDashboard,
     required this.onOpenStudents,
     required this.onOpenBusSchedules,
+    required this.onOpenBusFleet,
     required this.onOpenCartLocations,
     required this.onOpenRides,
     required this.onOpenTickets,
@@ -1338,6 +1046,7 @@ class _ManagementSection extends StatelessWidget {
   final VoidCallback onOpenEvDashboard;
   final VoidCallback onOpenStudents;
   final VoidCallback onOpenBusSchedules;
+  final VoidCallback onOpenBusFleet;
   final VoidCallback onOpenCartLocations;
   final VoidCallback onOpenRides;
   final VoidCallback onOpenTickets;
@@ -1367,18 +1076,25 @@ class _ManagementSection extends StatelessWidget {
         onTap: onOpenStudents,
       ),
       _ManagementItem(
-        title: 'EV Cart Locations',
-        subtitle: 'View live cart location and status records',
-        icon: Icons.electric_car_outlined,
-        available: true,
-        onTap: onOpenCartLocations,
-      ),
-      _ManagementItem(
         title: 'Bus Schedules',
         subtitle: 'Set and manage daily routes & timetables',
         icon: Icons.directions_bus_outlined,
         available: true,
         onTap: onOpenBusSchedules,
+      ),
+      _ManagementItem(
+        title: 'Bus Fleet Management',
+        subtitle: 'View buses, registration numbers, routes, and capacities',
+        icon: Icons.commute_rounded,
+        available: true,
+        onTap: onOpenBusFleet,
+      ),
+      _ManagementItem(
+        title: 'EV Cart Locations',
+        subtitle: 'View live cart location and status records',
+        icon: Icons.electric_car_outlined,
+        available: true,
+        onTap: onOpenCartLocations,
       ),
       const _ManagementItem(
         title: 'Drivers',

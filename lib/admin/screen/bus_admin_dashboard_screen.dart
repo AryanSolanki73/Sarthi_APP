@@ -21,11 +21,7 @@ const _pageBackground = Color(0xFFF5F7F6);
 
 /// Dedicated dashboard tailored specifically for Bus Administrators.
 class BusAdminDashboardScreen extends StatefulWidget {
-  const BusAdminDashboardScreen({
-    super.key,
-    this.adminProfile,
-    this.firestore,
-  });
+  const BusAdminDashboardScreen({super.key, this.adminProfile, this.firestore});
 
   final AdminProfile? adminProfile;
   final FirebaseFirestore? firestore;
@@ -46,15 +42,18 @@ class _BusAdminDashboardScreenState extends State<BusAdminDashboardScreen> {
   @override
   void initState() {
     super.initState();
-    _firestore = widget.firestore ??
+    _firestore =
+        widget.firestore ??
         (Firebase.apps.isNotEmpty ? FirebaseFirestore.instance : null);
-    _profile = widget.adminProfile ??
+    _profile =
+        widget.adminProfile ??
         AdminProfile(
           uid: Firebase.apps.isNotEmpty
               ? (FirebaseAuth.instance.currentUser?.uid ?? 'bus_admin')
               : 'bus_admin',
           email: Firebase.apps.isNotEmpty
-              ? (FirebaseAuth.instance.currentUser?.email ?? 'bus.admin@iitrpr.ac.in')
+              ? (FirebaseAuth.instance.currentUser?.email ??
+                    'bus.admin@iitrpr.ac.in')
               : 'bus.admin@iitrpr.ac.in',
           role: AdminRole.busAdmin,
           name: 'Bus Administrator',
@@ -82,8 +81,11 @@ class _BusAdminDashboardScreenState extends State<BusAdminDashboardScreen> {
       ),
       _safeCount(firestore?.collection('buses')),
       _safeCount(firestore?.collection('tickets')),
-      _scheduleService.getScheduleForDay(todayDayId).catchError(
-            (_) => OfficialBusScheduleData.allDefaultSchedules[todayDayId] ??
+      _scheduleService
+          .getScheduleForDay(todayDayId)
+          .catchError(
+            (_) =>
+                OfficialBusScheduleData.allDefaultSchedules[todayDayId] ??
                 OfficialBusScheduleData.mondaySchedule,
           ),
     ]);
@@ -92,8 +94,7 @@ class _BusAdminDashboardScreenState extends State<BusAdminDashboardScreen> {
     final totalBuses = results[1] as int?;
     final totalTickets = results[2] as int?;
     final schedule = results[3] as DayBusSchedule;
-    final scheduledTripsCount =
-        schedule.trips.where((t) => t.isActive).length;
+    final scheduledTripsCount = schedule.trips.where((t) => t.isActive).length;
 
     return _BusMetricsData(
       activeBuses: activeBuses,
@@ -120,34 +121,26 @@ class _BusAdminDashboardScreenState extends State<BusAdminDashboardScreen> {
   }
 
   void _openBusSchedules() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const BusScheduleScreen(),
-      ),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const BusScheduleScreen()));
   }
 
   void _openBusFleet() {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const BusManagementScreen(),
-      ),
+      MaterialPageRoute<void>(builder: (_) => const BusManagementScreen()),
     );
   }
 
   void _openTickets() {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const TicketManagementScreen(),
-      ),
+      MaterialPageRoute<void>(builder: (_) => const TicketManagementScreen()),
     );
   }
 
   void _openStudents() {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const StudentManagementScreen(),
-      ),
+      MaterialPageRoute<void>(builder: (_) => const StudentManagementScreen()),
     );
   }
 
@@ -302,14 +295,20 @@ class _BusTopBar extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (MediaQuery.sizeOf(context).width >= 520)
-                    const Text('Bus Workspace  /  ', style: TextStyle(color: _muted)),
+                    const Text(
+                      'Bus Workspace  /  ',
+                      style: TextStyle(color: _muted),
+                    ),
                   const Text(
                     'Overview',
                     style: TextStyle(color: _ink, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(width: 8),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: _busMint,
                       borderRadius: BorderRadius.circular(10),
@@ -317,7 +316,11 @@ class _BusTopBar extends StatelessWidget {
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.directions_bus_rounded, color: _busGreen, size: 13),
+                        Icon(
+                          Icons.directions_bus_rounded,
+                          color: _busGreen,
+                          size: 13,
+                        ),
                         SizedBox(width: 4),
                         Text(
                           'Bus Admin',
@@ -343,7 +346,11 @@ class _BusTopBar extends StatelessWidget {
               child: Text(
                 profile.email.isNotEmpty ? profile.email : profile.name,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: _ink, fontSize: 12, fontWeight: FontWeight.w600),
+                style: const TextStyle(
+                  color: _ink,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -443,7 +450,11 @@ class _BusSidebar extends StatelessWidget {
                         if (isDrawer && onClose != null)
                           IconButton(
                             tooltip: 'Close menu',
-                            icon: const Icon(Icons.close, color: _muted, size: 20),
+                            icon: const Icon(
+                              Icons.close,
+                              color: _muted,
+                              size: 20,
+                            ),
                             onPressed: onClose,
                           ),
                       ],
@@ -530,7 +541,11 @@ class _BusSidebar extends StatelessWidget {
                     const SizedBox(height: 10),
                     Row(
                       children: [
-                        _BusAvatar(name: profile.name, email: profile.email, size: 36),
+                        _BusAvatar(
+                          name: profile.name,
+                          email: profile.email,
+                          size: 36,
+                        ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(
@@ -561,7 +576,11 @@ class _BusSidebar extends StatelessWidget {
                         if (onSignOut != null)
                           IconButton(
                             tooltip: 'Sign out',
-                            icon: const Icon(Icons.logout, color: _muted, size: 18),
+                            icon: const Icon(
+                              Icons.logout,
+                              color: _muted,
+                              size: 18,
+                            ),
                             onPressed: onSignOut,
                           ),
                       ],
@@ -606,11 +625,7 @@ class _BusSidebarItem extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(
-                icon,
-                color: selected ? _busGreen : _muted,
-                size: 20,
-              ),
+              Icon(icon, color: selected ? _busGreen : _muted, size: 20),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -730,7 +745,8 @@ class _BusDashboardContent extends StatelessWidget {
                 _BusMetricItem(
                   label: 'Today\'s Scheduled Trips',
                   value: data?.scheduledTripsCount,
-                  hint: '${data?.todaySchedule.dayTitle ?? 'Daily'} timetable runs',
+                  hint:
+                      '${data?.todaySchedule.dayTitle ?? 'Daily'} timetable runs',
                   icon: Icons.schedule_rounded,
                   tint: const Color(0xFFFFF5DF),
                   iconColor: const Color(0xFFA96508),
@@ -795,8 +811,8 @@ class _BusMetricsGrid extends StatelessWidget {
         final columns = constraints.maxWidth >= 1050
             ? 4
             : constraints.maxWidth >= 560
-                ? 2
-                : 1;
+            ? 2
+            : 1;
         const gap = 13.0;
         final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
 
@@ -844,7 +860,11 @@ class _BusMetricsGrid extends StatelessWidget {
                                 color: item.tint,
                                 borderRadius: BorderRadius.circular(11),
                               ),
-                              child: Icon(item.icon, color: item.iconColor, size: 18),
+                              child: Icon(
+                                item.icon,
+                                color: item.iconColor,
+                                size: 18,
+                              ),
                             ),
                           ],
                         ),
@@ -860,7 +880,9 @@ class _BusMetricsGrid extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          item.value == null ? 'Could not load count' : item.hint,
+                          item.value == null
+                              ? 'Could not load count'
+                              : item.hint,
                           style: const TextStyle(color: _muted, fontSize: 10),
                         ),
                       ],
@@ -895,11 +917,7 @@ class _BusOperationsPanels extends StatelessWidget {
 
         if (constraints.maxWidth < 880) {
           return Column(
-            children: [
-              fleetPanel,
-              const SizedBox(height: 14),
-              ticketsPanel,
-            ],
+            children: [fleetPanel, const SizedBox(height: 14), ticketsPanel],
           );
         }
 
@@ -1007,7 +1025,10 @@ class _ActiveBusFleetPanel extends StatelessWidget {
                 return const SizedBox(
                   height: 120,
                   child: Center(
-                    child: CircularProgressIndicator(color: _busGreen, strokeWidth: 2),
+                    child: CircularProgressIndicator(
+                      color: _busGreen,
+                      strokeWidth: 2,
+                    ),
                   ),
                 );
               }
@@ -1028,8 +1049,10 @@ class _ActiveBusFleetPanel extends StatelessWidget {
                 children: docs.map((doc) {
                   final data = doc.data();
                   final reg = data['registrationNumber']?.toString() ?? doc.id;
-                  final route = data['route']?.toString() ?? 'Route not specified';
-                  final departure = data['departureTime']?.toString() ?? '--:--';
+                  final route =
+                      data['route']?.toString() ?? 'Route not specified';
+                  final departure =
+                      data['departureTime']?.toString() ?? '--:--';
                   final isActive = data['isActive'] == true;
 
                   return ListTile(
@@ -1060,7 +1083,10 @@ class _ActiveBusFleetPanel extends StatelessWidget {
                       style: const TextStyle(color: _muted, fontSize: 10),
                     ),
                     trailing: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: isActive ? _busMint : const Color(0xFFF3F5F4),
                         borderRadius: BorderRadius.circular(12),
@@ -1176,7 +1202,10 @@ class _RecentTicketsPanel extends StatelessWidget {
                 return const SizedBox(
                   height: 120,
                   child: Center(
-                    child: CircularProgressIndicator(color: _busGreen, strokeWidth: 2),
+                    child: CircularProgressIndicator(
+                      color: _busGreen,
+                      strokeWidth: 2,
+                    ),
                   ),
                 );
               }
@@ -1196,10 +1225,12 @@ class _RecentTicketsPanel extends StatelessWidget {
               return Column(
                 children: docs.map((doc) {
                   final data = doc.data();
-                  final user = data['userName']?.toString() ??
+                  final user =
+                      data['userName']?.toString() ??
                       data['userEmail']?.toString() ??
                       'Student';
-                  final route = data['busRoute']?.toString() ??
+                  final route =
+                      data['busRoute']?.toString() ??
                       data['route']?.toString() ??
                       'Transit Route';
                   final status = data['status']?.toString() ?? 'Confirmed';
@@ -1317,7 +1348,8 @@ class _BusManagementSection extends StatelessWidget {
           builder: (context, constraints) {
             final columns = constraints.maxWidth >= 950 ? 2 : 1;
             const gap = 12.0;
-            final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+            final width =
+                (constraints.maxWidth - gap * (columns - 1)) / columns;
 
             return Wrap(
               spacing: gap,
@@ -1356,7 +1388,8 @@ class _BusManagementSection extends StatelessWidget {
                                 const SizedBox(width: 14),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         item.title,
@@ -1432,10 +1465,7 @@ class _BusAvatar extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: const BoxDecoration(
-        color: _busMint,
-        shape: BoxShape.circle,
-      ),
+      decoration: const BoxDecoration(color: _busMint, shape: BoxShape.circle),
       child: Text(
         letter,
         style: const TextStyle(
