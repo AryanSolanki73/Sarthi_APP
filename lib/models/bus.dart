@@ -113,6 +113,7 @@ class Bus {
     this.speed = '64 km/h',
     this.currentLocation,
     this.currentStopIndex = 2,
+    this.stopProgress = 0.0,
     this.gpsAccuracy = 'Accurate to 5m',
     this.lastUpdated = '10s ago',
     this.arrivalTime,
@@ -132,6 +133,7 @@ class Bus {
   final String speed;
   final String? currentLocation;
   final int currentStopIndex;
+  final double stopProgress;
   final String gpsAccuracy;
   final String lastUpdated;
   final String? arrivalTime;
@@ -487,6 +489,8 @@ class Bus {
       speed: map['speed'] as String? ?? '64 km/h',
       currentLocation: map['currentLocation'] as String?,
       currentStopIndex: stopIndex,
+      stopProgress:
+          (map['stopProgress'] as num?)?.toDouble().clamp(0.0, 1.0) ?? 0.0,
       gpsAccuracy: map['gpsAccuracy'] as String? ?? 'Accurate to 5m',
       lastUpdated: map['lastUpdated'] as String? ?? '10s ago',
       isCompleted: isCompletedFlag,
@@ -510,6 +514,7 @@ class Bus {
     'speed': speed,
     'currentLocation': currentLocation,
     'currentStopIndex': currentStopIndex,
+    'stopProgress': stopProgress,
     'gpsAccuracy': gpsAccuracy,
     'lastUpdated': lastUpdated,
     'isCompleted': isCompleted,
