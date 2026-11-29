@@ -1,6 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../auth/admin_auth_service.dart';
 import '../models/admin_role.dart';
+import '../screen/admin_dashboard_screen.dart';
+import '../screen/admin_login_screen.dart';
+import '../screen/bus_admin_dashboard_screen.dart';
+import '../screen/bus_schedule_screen.dart';
+import '../screen/ev_admin_dashboard_screen.dart';
+import '../screen/student_management_screen.dart';
+import '../screen/transit_management_screens.dart';
 
 const _ink = Color(0xFF18231F);
 const _muted = Color(0xFF7B8983);
@@ -46,6 +54,7 @@ class AdminCollapsibleSidebar extends StatelessWidget {
     this.onOpenRides,
     this.onOpenTickets,
     this.onOpenStudents,
+    this.onOpenDrivers,
   });
 
   final AdminProfile profile;
@@ -65,6 +74,7 @@ class AdminCollapsibleSidebar extends StatelessWidget {
   final VoidCallback? onOpenRides;
   final VoidCallback? onOpenTickets;
   final VoidCallback? onOpenStudents;
+  final VoidCallback? onOpenDrivers;
 
   void _handleTap(VoidCallback? callback) {
     if (isDrawer && onClose != null) {
@@ -94,13 +104,17 @@ class AdminCollapsibleSidebar extends StatelessWidget {
         child: ClipRect(
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final contentWidth = isDrawer ? constraints.maxWidth : (isCollapsed ? 76.0 : 252.0);
+              final contentWidth = isDrawer
+                  ? constraints.maxWidth
+                  : (isCollapsed ? 76.0 : 252.0);
               return SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 physics: const NeverScrollableScrollPhysics(),
                 child: SizedBox(
                   width: contentWidth,
-                  height: constraints.hasBoundedHeight ? constraints.maxHeight : null,
+                  height: constraints.hasBoundedHeight
+                      ? constraints.maxHeight
+                      : null,
                   child: SingleChildScrollView(
                     padding: EdgeInsets.symmetric(
                       horizontal: isCollapsed ? 10 : 16,
@@ -108,7 +122,9 @@ class AdminCollapsibleSidebar extends StatelessWidget {
                     ),
                     child: ConstrainedBox(
                       constraints: constraints.hasBoundedHeight
-                          ? BoxConstraints(minHeight: constraints.maxHeight - 36)
+                          ? BoxConstraints(
+                              minHeight: constraints.maxHeight - 36,
+                            )
                           : const BoxConstraints(),
                       child: IntrinsicHeight(
                         child: Column(
@@ -121,197 +137,224 @@ class AdminCollapsibleSidebar extends StatelessWidget {
                             // Navigation Sections
                             if (!isCollapsed) ...[
                               _buildSectionHeader('DASHBOARDS'),
-                        const SizedBox(height: 4),
-                      ],
-                      _buildItem(
-                        icon: Icons.grid_view_rounded,
-                        label: 'System Overview',
-                        tooltip: 'Complete system overview',
-                        selected: currentSection == AdminSidebarSection.overview,
-                        themeColor: themeColor,
-                        tintColor: tintColor,
-                        onTap: () => _handleTap(onOpenOverview),
-                      ),
-                      _buildItem(
-                        icon: Icons.directions_bus_rounded,
-                        label: 'Bus Admin Portal',
-                        badgeText: 'Bus',
-                        tooltip: 'Bus fleet & schedules portal',
-                        selected: currentSection == AdminSidebarSection.busDashboard,
-                        themeColor: const Color(0xFF1D6F42),
-                        tintColor: const Color(0xFFE8F5E9),
-                        onTap: () => _handleTap(onOpenBusDashboard),
-                      ),
-                      _buildItem(
-                        icon: Icons.electric_car_rounded,
-                        label: 'EV Admin Portal',
-                        badgeText: 'EV',
-                        tooltip: 'Electric cart & rides portal',
-                        selected: currentSection == AdminSidebarSection.evDashboard,
-                        themeColor: const Color(0xFF0F766E),
-                        tintColor: const Color(0xFFE6FFFA),
-                        onTap: () => _handleTap(onOpenEvDashboard),
-                      ),
-
-                      const SizedBox(height: 14),
-                      if (!isCollapsed) ...[
-                        _buildSectionHeader('BUS OPERATIONS'),
-                        const SizedBox(height: 4),
-                      ] else ...[
-                        const Divider(color: _line, height: 16),
-                      ],
-                      _buildItem(
-                        icon: Icons.calendar_month_rounded,
-                        label: 'Bus Schedules',
-                        tooltip: 'Manage daily timetables & routes',
-                        selected: currentSection == AdminSidebarSection.busSchedules,
-                        themeColor: const Color(0xFF1D6F42),
-                        tintColor: const Color(0xFFE8F5E9),
-                        onTap: () => _handleTap(onOpenBusSchedules),
-                      ),
-                      _buildItem(
-                        icon: Icons.commute_rounded,
-                        label: 'Bus Fleet Records',
-                        tooltip: 'Manage buses & seat capacities',
-                        selected: currentSection == AdminSidebarSection.busFleet,
-                        themeColor: const Color(0xFF1D6F42),
-                        tintColor: const Color(0xFFE8F5E9),
-                        onTap: () => _handleTap(onOpenBusFleet),
-                      ),
-                      _buildItem(
-                        icon: Icons.receipt_long_rounded,
-                        label: 'Tickets & Passes',
-                        tooltip: 'Student tickets & passes',
-                        selected: currentSection == AdminSidebarSection.tickets,
-                        themeColor: const Color(0xFF7C57BD),
-                        tintColor: const Color(0xFFF2EDFF),
-                        onTap: () => _handleTap(onOpenTickets),
-                      ),
-
-                      const SizedBox(height: 14),
-                      if (!isCollapsed) ...[
-                        _buildSectionHeader('EV MOBILITY'),
-                        const SizedBox(height: 4),
-                      ] else ...[
-                        const Divider(color: _line, height: 16),
-                      ],
-                      _buildItem(
-                        icon: Icons.location_on_outlined,
-                        label: 'EV Cart Locations',
-                        tooltip: 'Live cart locations & battery',
-                        selected: currentSection == AdminSidebarSection.cartLocations,
-                        themeColor: const Color(0xFF0F766E),
-                        tintColor: const Color(0xFFE6FFFA),
-                        onTap: () => _handleTap(onOpenCartLocations),
-                      ),
-                      _buildItem(
-                        icon: Icons.route_rounded,
-                        label: 'Rides & Bookings',
-                        tooltip: 'On-demand student ride requests',
-                        selected: currentSection == AdminSidebarSection.rides,
-                        themeColor: const Color(0xFF0F766E),
-                        tintColor: const Color(0xFFE6FFFA),
-                        onTap: () => _handleTap(onOpenRides),
-                      ),
-
-                      const SizedBox(height: 14),
-                      if (!isCollapsed) ...[
-                        _buildSectionHeader('CAMPUS & USERS'),
-                        const SizedBox(height: 4),
-                      ] else ...[
-                        const Divider(color: _line, height: 16),
-                      ],
-                      _buildItem(
-                        icon: Icons.people_alt_outlined,
-                        label: 'Students Directory',
-                        tooltip: 'Registered student transit users',
-                        selected: currentSection == AdminSidebarSection.students,
-                        themeColor: themeColor,
-                        tintColor: tintColor,
-                        onTap: () => _handleTap(onOpenStudents),
-                      ),
-                      _buildItem(
-                        icon: Icons.badge_outlined,
-                        label: 'Drivers Registry',
-                        badgeText: 'Soon',
-                        tooltip: 'Driver management (coming soon)',
-                        selected: currentSection == AdminSidebarSection.drivers,
-                        themeColor: _muted,
-                        tintColor: const Color(0xFFF3F5F4),
-                        unavailable: true,
-                        onTap: null,
-                      ),
-
-                      const Spacer(),
-                      const SizedBox(height: 16),
-
-                      // Campus Info Card (Expanded only)
-                      if (!isCollapsed) ...[
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF7FAF8),
-                            border: Border.all(color: _line),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(Icons.hub_rounded, size: 13, color: themeColor),
-                                  const SizedBox(width: 6),
-                                  const Text(
-                                    'OPERATING ZONE',
-                                    style: TextStyle(
-                                      color: _muted,
-                                      fontSize: 9,
-                                      letterSpacing: 1,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
+                              const SizedBox(height: 4),
+                            ],
+                            if (profile.role == AdminRole.superAdmin)
+                              _buildItem(
+                                icon: Icons.grid_view_rounded,
+                                label: 'Overview',
+                                tooltip: 'Complete system overview',
+                                selected:
+                                    currentSection ==
+                                    AdminSidebarSection.overview,
+                                themeColor: themeColor,
+                                tintColor: tintColor,
+                                onTap: () => _handleTap(onOpenOverview),
                               ),
-                              const SizedBox(height: 5),
-                              const Text(
-                                'IIT Ropar Campus',
-                                style: TextStyle(
-                                  color: _ink,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 12,
-                                ),
+                            if (profile.role.hasBusAccess)
+                              _buildItem(
+                                icon: Icons.directions_bus_rounded,
+                                label: 'Bus Portal',
+                                badgeText: 'Bus',
+                                tooltip: 'Bus fleet & schedules portal',
+                                selected:
+                                    currentSection ==
+                                    AdminSidebarSection.busDashboard,
+                                themeColor: const Color(0xFF1D6F42),
+                                tintColor: const Color(0xFFE8F5E9),
+                                onTap: () => _handleTap(onOpenBusDashboard),
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                profile.role.displayName,
-                                style: TextStyle(
-                                  color: themeColor,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                            if (profile.role.hasEvAccess)
+                              _buildItem(
+                                icon: Icons.electric_car_rounded,
+                                label: 'EV Portal',
+                                badgeText: 'EV',
+                                tooltip: 'Electric cart & rides portal',
+                                selected:
+                                    currentSection ==
+                                    AdminSidebarSection.evDashboard,
+                                themeColor: const Color(0xFF0F766E),
+                                tintColor: const Color(0xFFE6FFFA),
+                                onTap: () => _handleTap(onOpenEvDashboard),
+                              ),
+
+                            if (profile.role.hasBusAccess) ...[
+                              const SizedBox(height: 14),
+                              if (!isCollapsed) ...[
+                                _buildSectionHeader('BUS'),
+                                const SizedBox(height: 4),
+                              ] else ...[
+                                const Divider(color: _line, height: 16),
+                              ],
+                              _buildItem(
+                                icon: Icons.calendar_month_rounded,
+                                label: 'Schedules',
+                                tooltip: 'Manage daily timetables & routes',
+                                selected:
+                                    currentSection ==
+                                    AdminSidebarSection.busSchedules,
+                                themeColor: const Color(0xFF1D6F42),
+                                tintColor: const Color(0xFFE8F5E9),
+                                onTap: () => _handleTap(onOpenBusSchedules),
+                              ),
+                              _buildItem(
+                                icon: Icons.commute_rounded,
+                                label: 'Buses',
+                                tooltip: 'Manage buses & seat capacities',
+                                selected:
+                                    currentSection ==
+                                    AdminSidebarSection.busFleet,
+                                themeColor: const Color(0xFF1D6F42),
+                                tintColor: const Color(0xFFE8F5E9),
+                                onTap: () => _handleTap(onOpenBusFleet),
+                              ),
+                              _buildItem(
+                                icon: Icons.receipt_long_rounded,
+                                label: 'Tickets',
+                                tooltip: 'Student tickets & passes',
+                                selected:
+                                    currentSection ==
+                                    AdminSidebarSection.tickets,
+                                themeColor: const Color(0xFF7C57BD),
+                                tintColor: const Color(0xFFF2EDFF),
+                                onTap: () => _handleTap(onOpenTickets),
                               ),
                             ],
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        const Divider(color: _line, height: 1),
-                        const SizedBox(height: 12),
-                      ],
 
-                      // Profile & Sign Out Footer
-                      _buildFooter(themeColor, tintColor),
-                    ],
+                            if (profile.role.hasEvAccess) ...[
+                              const SizedBox(height: 14),
+                              if (!isCollapsed) ...[
+                                _buildSectionHeader('EV CARTS'),
+                                const SizedBox(height: 4),
+                              ] else ...[
+                                const Divider(color: _line, height: 16),
+                              ],
+                              _buildItem(
+                                icon: Icons.location_on_outlined,
+                                label: 'EV Carts',
+                                tooltip: 'Live cart locations & battery',
+                                selected:
+                                    currentSection ==
+                                    AdminSidebarSection.cartLocations,
+                                themeColor: const Color(0xFF0F766E),
+                                tintColor: const Color(0xFFE6FFFA),
+                                onTap: () => _handleTap(onOpenCartLocations),
+                              ),
+                              _buildItem(
+                                icon: Icons.route_rounded,
+                                label: 'Rides',
+                                tooltip: 'On-demand student ride requests',
+                                selected:
+                                    currentSection == AdminSidebarSection.rides,
+                                themeColor: const Color(0xFF0F766E),
+                                tintColor: const Color(0xFFE6FFFA),
+                                onTap: () => _handleTap(onOpenRides),
+                              ),
+                            ],
+
+                            const SizedBox(height: 14),
+                            if (!isCollapsed) ...[
+                              _buildSectionHeader('USERS'),
+                              const SizedBox(height: 4),
+                            ] else ...[
+                              const Divider(color: _line, height: 16),
+                            ],
+                            _buildItem(
+                              icon: Icons.people_alt_outlined,
+                              label: 'Students',
+                              tooltip: 'Registered student transit users',
+                              selected:
+                                  currentSection ==
+                                  AdminSidebarSection.students,
+                              themeColor: themeColor,
+                              tintColor: tintColor,
+                              onTap: () => _handleTap(onOpenStudents),
+                            ),
+                            _buildItem(
+                              icon: Icons.badge_outlined,
+                              label: 'Drivers',
+                              tooltip: 'Manage bus & cart drivers and shifts',
+                              selected:
+                                  currentSection == AdminSidebarSection.drivers,
+                              themeColor: themeColor,
+                              tintColor: tintColor,
+                              onTap: () => _handleTap(onOpenDrivers),
+                            ),
+
+                            const Spacer(),
+                            const SizedBox(height: 16),
+
+                            // Campus Info Card (Expanded only)
+                            if (!isCollapsed) ...[
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF7FAF8),
+                                  border: Border.all(color: _line),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Icon(
+                                          Icons.hub_rounded,
+                                          size: 13,
+                                          color: themeColor,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        const Text(
+                                          'OPERATING ZONE',
+                                          style: TextStyle(
+                                            color: _muted,
+                                            fontSize: 9,
+                                            letterSpacing: 1,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 5),
+                                    const Text(
+                                      'IIT Ropar Campus',
+                                      style: TextStyle(
+                                        color: _ink,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      profile.role.displayName,
+                                      style: TextStyle(
+                                        color: themeColor,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              const Divider(color: _line, height: 1),
+                              const SizedBox(height: 12),
+                            ],
+
+                            // Profile & Sign Out Footer
+                            _buildFooter(themeColor, tintColor),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
-        );
-      },
-    ),
-  ),
-),
-);
+        ),
+      ),
+    );
   }
 
   Widget _buildHeader(Color themeColor) {
@@ -327,11 +370,7 @@ class AdminCollapsibleSidebar extends StatelessWidget {
                 color: themeColor,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(
-                profile.role.icon,
-                color: Colors.white,
-                size: 22,
-              ),
+              child: Icon(profile.role.icon, color: Colors.white, size: 22),
             ),
           ),
           if (onToggleCollapse != null) ...[
@@ -356,11 +395,7 @@ class AdminCollapsibleSidebar extends StatelessWidget {
             color: themeColor,
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Icon(
-            profile.role.icon,
-            color: Colors.white,
-            size: 22,
-          ),
+          child: Icon(profile.role.icon, color: Colors.white, size: 22),
         ),
         const SizedBox(width: 11),
         Expanded(
@@ -453,7 +488,9 @@ class AdminCollapsibleSidebar extends StatelessWidget {
                       size: 20,
                       color: unavailable
                           ? _muted
-                          : (selected ? themeColor : _ink.withValues(alpha: 0.8)),
+                          : (selected
+                                ? themeColor
+                                : _ink.withValues(alpha: 0.8)),
                     ),
                     if (badgeText != null && !unavailable)
                       Positioned(
@@ -514,7 +551,10 @@ class AdminCollapsibleSidebar extends StatelessWidget {
                 if (badgeText != null) ...[
                   const SizedBox(width: 6),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: unavailable ? const Color(0xFFF3F5F4) : tintColor,
                       borderRadius: BorderRadius.circular(8),
@@ -584,10 +624,7 @@ class AdminCollapsibleSidebar extends StatelessWidget {
           width: 36,
           height: 36,
           alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: tintColor,
-            shape: BoxShape.circle,
-          ),
+          decoration: BoxDecoration(color: tintColor, shape: BoxShape.circle),
           child: Text(
             letter,
             style: TextStyle(
@@ -613,13 +650,12 @@ class AdminCollapsibleSidebar extends StatelessWidget {
                 ),
               ),
               Text(
-                profile.email.isNotEmpty ? profile.email : profile.role.displayName,
+                profile.email.isNotEmpty
+                    ? profile.email
+                    : profile.role.displayName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: _muted,
-                  fontSize: 10,
-                ),
+                style: const TextStyle(color: _muted, fontSize: 10),
               ),
             ],
           ),
@@ -631,6 +667,157 @@ class AdminCollapsibleSidebar extends StatelessWidget {
           visualDensity: VisualDensity.compact,
         ),
       ],
+    );
+  }
+}
+
+/// Shared shell that wraps admin module pages with the collapsible sidebar on desktop
+/// and a navigation drawer on smaller viewports.
+class AdminPortalShell extends StatefulWidget {
+  const AdminPortalShell({
+    super.key,
+    required this.currentSection,
+    required this.child,
+    this.profile,
+  });
+
+  final AdminSidebarSection currentSection;
+  final Widget child;
+  final AdminProfile? profile;
+
+  @override
+  State<AdminPortalShell> createState() => _AdminPortalShellState();
+}
+
+class _AdminPortalShellState extends State<AdminPortalShell> {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  bool _isCollapsed = false;
+
+  AdminProfile get _effectiveProfile =>
+      widget.profile ??
+      const AdminProfile(
+        uid: 'admin',
+        email: 'admin@iitrpr.ac.in',
+        role: AdminRole.superAdmin,
+        name: 'System Admin',
+      );
+
+  Future<void> _signOut() async {
+    await AdminAuthService().signOut();
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const AdminLoginScreen()),
+      (route) => false,
+    );
+  }
+
+  void _replaceWith(Widget screen) {
+    Navigator.of(context)
+        .pushReplacement(MaterialPageRoute<void>(builder: (_) => screen));
+  }
+
+  void _openRootDashboard(Widget screen) {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => screen),
+      (route) => false,
+    );
+  }
+
+  Widget _buildSidebar({required bool isDrawer}) {
+    final profile = _effectiveProfile;
+    final driverFilter = profile.role == AdminRole.busAdmin
+        ? 'bus'
+        : (profile.role == AdminRole.evAdmin ? 'ev' : null);
+
+    return AdminCollapsibleSidebar(
+      profile: profile,
+      currentSection: widget.currentSection,
+      isCollapsed: isDrawer ? false : _isCollapsed,
+      isDrawer: isDrawer,
+      onToggleCollapse: isDrawer
+          ? null
+          : () => setState(() => _isCollapsed = !_isCollapsed),
+      onClose: isDrawer ? () => Navigator.of(context).pop() : null,
+      onSignOut: _signOut,
+      onOpenOverview: profile.role == AdminRole.superAdmin
+          ? () =>
+                _openRootDashboard(AdminDashboardScreen(adminProfile: profile))
+          : null,
+      onOpenBusDashboard: profile.role.hasBusAccess
+          ? () => _openRootDashboard(
+              BusAdminDashboardScreen(adminProfile: profile),
+            )
+          : null,
+      onOpenEvDashboard: profile.role.hasEvAccess
+          ? () => _openRootDashboard(
+              EvAdminDashboardScreen(adminProfile: profile),
+            )
+          : null,
+      onOpenBusSchedules: () {
+        if (widget.currentSection != AdminSidebarSection.busSchedules) {
+          _replaceWith(BusScheduleScreen(adminProfile: profile));
+        }
+      },
+      onOpenBusFleet: () {
+        if (widget.currentSection != AdminSidebarSection.busFleet) {
+          _replaceWith(BusManagementScreen(adminProfile: profile));
+        }
+      },
+      onOpenCartLocations: () {
+        if (widget.currentSection != AdminSidebarSection.cartLocations) {
+          _replaceWith(CartLocationManagementScreen(adminProfile: profile));
+        }
+      },
+      onOpenRides: () {
+        if (widget.currentSection != AdminSidebarSection.rides) {
+          _replaceWith(RideManagementScreen(adminProfile: profile));
+        }
+      },
+      onOpenTickets: () {
+        if (widget.currentSection != AdminSidebarSection.tickets) {
+          _replaceWith(TicketManagementScreen(adminProfile: profile));
+        }
+      },
+      onOpenStudents: () {
+        if (widget.currentSection != AdminSidebarSection.students) {
+          _replaceWith(StudentManagementScreen(adminProfile: profile));
+        }
+      },
+      onOpenDrivers: () {
+        if (widget.currentSection != AdminSidebarSection.drivers) {
+          _replaceWith(
+            DriverManagementScreen(
+              serviceTypeFilter: driverFilter,
+              adminProfile: profile,
+            ),
+          );
+        }
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final showSidebar = constraints.maxWidth >= 1000;
+        return Scaffold(
+          key: _scaffoldKey,
+          drawer: showSidebar
+              ? null
+              : Drawer(
+                  backgroundColor: Colors.white,
+                  surfaceTintColor: Colors.transparent,
+                  child: _buildSidebar(isDrawer: true),
+                ),
+          body: Row(
+            children: [
+              if (showSidebar) _buildSidebar(isDrawer: false),
+              Expanded(child: widget.child),
+            ],
+          ),
+        );
+      },
     );
   }
 }

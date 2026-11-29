@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+
+import '../models/admin_role.dart';
 import '../models/bus_schedule_model.dart';
 import '../services/bus_schedule_service.dart';
+import '../widgets/admin_collapsible_sidebar.dart';
+import 'transit_management_screens.dart';
 
 const _green = Color(0xFF087F5B);
 const _mint = Color(0xFFE7F6EF);
@@ -18,10 +23,12 @@ class BusScheduleScreen extends StatefulWidget {
     super.key,
     this.service,
     this.initialDayId = 'monday',
+    this.adminProfile,
   });
 
   final BusScheduleService? service;
   final String initialDayId;
+  final AdminProfile? adminProfile;
 
   @override
   State<BusScheduleScreen> createState() => _BusScheduleScreenState();
@@ -137,13 +144,17 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
     if (confirmed == true) {
       setState(() => _isLoading = true);
       try {
-        final resetSchedule = await _service.resetScheduleToDefault(_selectedDayId);
+        final resetSchedule = await _service.resetScheduleToDefault(
+          _selectedDayId,
+        );
         if (mounted) {
           setState(() {
             _currentSchedule = resetSchedule;
             _isLoading = false;
           });
-          _showNotification('Schedule reset to official IIT Ropar PDF defaults.');
+          _showNotification(
+            'Schedule reset to official IIT Ropar PDF defaults.',
+          );
         }
       } catch (e) {
         if (mounted) {
@@ -165,16 +176,17 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
 
     final updatedSchedule = _currentSchedule!.copyWith(trips: updatedTrips);
     setState(() => _currentSchedule = updatedSchedule);
-    _service.saveSchedule(updatedSchedule);
+    if (Firebase.apps.isNotEmpty) _service.saveSchedule(updatedSchedule);
   }
 
   void _deleteTrip(ScheduledTrip trip) {
     if (_currentSchedule == null) return;
-    final updatedTrips =
-        _currentSchedule!.trips.where((t) => t.id != trip.id).toList();
+    final updatedTrips = _currentSchedule!.trips
+        .where((t) => t.id != trip.id)
+        .toList();
     final updatedSchedule = _currentSchedule!.copyWith(trips: updatedTrips);
     setState(() => _currentSchedule = updatedSchedule);
-    _service.saveSchedule(updatedSchedule);
+    if (Firebase.apps.isNotEmpty) _service.saveSchedule(updatedSchedule);
     _showNotification('Trip "${trip.title}" removed.');
   }
 
@@ -210,8 +222,41 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
           }
           final updated = _currentSchedule!.copyWith(trips: newTrips);
           setState(() => _currentSchedule = updated);
-          _service.saveSchedule(updated);
+          if (Firebase.apps.isNotEmpty) _service.saveSchedule(updated);
           _showNotification(index >= 0 ? 'Trip updated.' : 'Trip added.');
+        },
+      ),
+    );
+  }
+
+  void _openAssignBusDialog(ScheduledTrip trip) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AssignBusToTripDialog(
+        trip: trip,
+        onAssign: (selectedReg, totalSeats, driverName, driverPhone) {
+          if (_currentSchedule == null) return;
+          final updatedTrips = _currentSchedule!.trips.map((t) {
+            if (t.id == trip.id) {
+              return t.copyWith(
+                registrationNumber: selectedReg,
+                totalSeats: totalSeats,
+                availableSeats: totalSeats,
+                driverName: driverName,
+                driverPhone: driverPhone,
+              );
+            }
+            return t;
+          }).toList();
+          final updated = _currentSchedule!.copyWith(trips: updatedTrips);
+          setState(() => _currentSchedule = updated);
+          if (Firebase.apps.isNotEmpty) _service.saveSchedule(updated);
+          final driverSuffix = driverName != null && driverName.isNotEmpty
+              ? ' · Driver: $driverName'
+              : '';
+          _showNotification(
+            'Assigned bus $selectedReg$driverSuffix to Trip ${trip.tripNumber}.',
+          );
         },
       ),
     );
@@ -238,7 +283,9 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
       list = list.where((t) {
         final matchesTitle = t.title.toLowerCase().contains(q);
         final matchesDeparture = t.departureTime.toLowerCase().contains(q);
-        final matchesStops = t.stops.any((s) => s.stopName.toLowerCase().contains(q));
+        final matchesStops = t.stops.any(
+          (s) => s.stopName.toLowerCase().contains(q),
+        );
         final matchesNote = t.note?.toLowerCase().contains(q) ?? false;
         return matchesTitle || matchesDeparture || matchesStops || matchesNote;
       }).toList();
@@ -250,7 +297,9 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
         final timeStr = t.departureTime.toUpperCase();
         final isAM = timeStr.contains('AM');
         final hourMatch = RegExp(r'^(\d+)').firstMatch(timeStr);
-        final hour = hourMatch != null ? int.tryParse(hourMatch.group(1)!) ?? 12 : 12;
+        final hour = hourMatch != null
+            ? int.tryParse(hourMatch.group(1)!) ?? 12
+            : 12;
 
         switch (_selectedTimeFilter) {
           case _TimeFilter.morning:
@@ -275,54 +324,60 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isDesktop = screenWidth >= 1050;
 
-    return Scaffold(
-      backgroundColor: _pageBackground,
-      body: Column(
-        children: [
-          // Top Navigation Bar
-          _buildTopBar(isDesktop),
+    return AdminPortalShell(
+      currentSection: AdminSidebarSection.busSchedules,
+      profile: widget.adminProfile,
+      child: Scaffold(
+        backgroundColor: _pageBackground,
+        body: Column(
+          children: [
+            // Top Navigation Bar
+            _buildTopBar(isDesktop),
 
-          // Main Scrollable Area
-          Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: _green))
-                : SingleChildScrollView(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: isDesktop ? 32 : 16,
-                      vertical: 24,
-                    ),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1380),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // Day Selector Tab Bar & Date Picker
-                            _buildDaySelector(isDesktop),
-                            const SizedBox(height: 20),
+            // Main Scrollable Area
+            Expanded(
+              child: _isLoading
+                  ? const Center(
+                      child: CircularProgressIndicator(color: _green),
+                    )
+                  : SingleChildScrollView(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isDesktop ? 32 : 16,
+                        vertical: 24,
+                      ),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1380),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // Day Selector Tab Bar & Date Picker
+                              _buildDaySelector(isDesktop),
+                              const SizedBox(height: 20),
 
-                            // Schedule Header Summary & Quick Action Card
-                            _buildScheduleSummaryCard(isDesktop),
-                            const SizedBox(height: 20),
+                              // Schedule Header Summary & Quick Action Card
+                              _buildScheduleSummaryCard(isDesktop),
+                              const SizedBox(height: 20),
 
-                            // Search & Time Filters
-                            _buildFilterBar(),
-                            const SizedBox(height: 18),
+                              // Search & Time Filters
+                              _buildFilterBar(),
+                              const SizedBox(height: 18),
 
-                            // Trips List
-                            _buildTripsList(isDesktop),
-                            const SizedBox(height: 32),
+                              // Trips List
+                              _buildTripsList(isDesktop),
+                              const SizedBox(height: 32),
 
-                            // Official Institute Rules Footer
-                            _buildRulesSection(),
-                            const SizedBox(height: 40),
-                          ],
+                              // Official Institute Rules Footer
+                              _buildRulesSection(),
+                              const SizedBox(height: 40),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -350,41 +405,53 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
               color: _green,
               borderRadius: BorderRadius.circular(11),
             ),
-            child: const Icon(Icons.directions_bus_rounded, color: Colors.white, size: 22),
+            child: const Icon(
+              Icons.directions_bus_rounded,
+              color: Colors.white,
+              size: 22,
+            ),
           ),
           const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Row(
-                children: [
-                  Text(
-                    'Bus Schedule Manager',
-                    style: TextStyle(
-                      color: _ink,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'Bus Schedule Manager',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: _ink,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ),
-                  ),
-                  SizedBox(width: 8),
-                  Text(
-                    '· Official Timetable',
-                    style: TextStyle(color: _muted, fontSize: 13),
-                  ),
-                ],
-              ),
-              Text(
-                'IIT Ropar Transit Control • ${_currentSchedule?.subtitle ?? 'w.e.f. 27-07-2026'}',
-                style: const TextStyle(
-                  color: _muted,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
+                    const SizedBox(width: 8),
+                    const Text(
+                      '· Official Timetable',
+                      style: TextStyle(color: _muted, fontSize: 13),
+                    ),
+                  ],
                 ),
-              ),
-            ],
+                Text(
+                  'IIT Ropar Transit Control • ${_currentSchedule?.subtitle ?? 'w.e.f. 27-07-2026'}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: _muted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
           ),
-          const Spacer(),
+          const SizedBox(width: 12),
           if (isDesktop && !_isWeeklyPublished) ...[
             FilledButton.icon(
               onPressed: _isPublishing ? null : _publishActiveSchedule,
@@ -398,11 +465,16 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
                       ),
                     )
                   : const Icon(Icons.cloud_upload_outlined, size: 18),
-              label: Text(_isPublishing ? 'Publishing...' : 'Publish Weekly Schedule'),
+              label: Text(
+                _isPublishing ? 'Publishing...' : 'Publish Weekly Schedule',
+              ),
               style: FilledButton.styleFrom(
                 backgroundColor: _green,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 12,
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
@@ -437,7 +509,10 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
                       borderRadius: BorderRadius.circular(12),
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 180),
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
                         decoration: BoxDecoration(
                           color: isSelected ? _green : const Color(0xFFF7FAF8),
                           borderRadius: BorderRadius.circular(12),
@@ -458,13 +533,18 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
                               day['label']!,
                               style: TextStyle(
                                 color: isSelected ? Colors.white : _ink,
-                                fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                                fontWeight: isSelected
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
                                 fontSize: 13,
                               ),
                             ),
                             const SizedBox(width: 8),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
                               decoration: BoxDecoration(
                                 color: isSelected
                                     ? Colors.white.withValues(alpha: 0.22)
@@ -497,7 +577,9 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
             style: OutlinedButton.styleFrom(
               foregroundColor: _ink,
               side: const BorderSide(color: _line),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             ),
           ),
@@ -512,8 +594,12 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
 
     final activeCount = schedule.trips.where((t) => t.isActive).length;
     final totalCount = schedule.trips.length;
-    final firstTrip = schedule.trips.isNotEmpty ? schedule.trips.first.departureTime : '--';
-    final lastTrip = schedule.trips.isNotEmpty ? schedule.trips.last.arrivalTime : '--';
+    final firstTrip = schedule.trips.isNotEmpty
+        ? schedule.trips.first.departureTime
+        : '--';
+    final lastTrip = schedule.trips.isNotEmpty
+        ? schedule.trips.last.arrivalTime
+        : '--';
 
     return Container(
       padding: const EdgeInsets.all(22),
@@ -542,7 +628,10 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
                           decoration: BoxDecoration(
                             color: _mint,
                             borderRadius: BorderRadius.circular(8),
@@ -634,8 +723,13 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
                     style: OutlinedButton.styleFrom(
                       foregroundColor: _ink,
                       side: const BorderSide(color: _line),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
+                      ),
                     ),
                   ),
                   OutlinedButton.icon(
@@ -645,20 +739,34 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
                     style: OutlinedButton.styleFrom(
                       foregroundColor: _muted,
                       side: const BorderSide(color: _line),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
+                      ),
                     ),
                   ),
                   if (!isDesktop && !_isWeeklyPublished)
                     FilledButton.icon(
                       onPressed: _isPublishing ? null : _publishActiveSchedule,
                       icon: const Icon(Icons.cloud_upload_outlined, size: 16),
-                      label: Text(_isPublishing ? 'Publishing...' : 'Publish Weekly Schedule'),
+                      label: Text(
+                        _isPublishing
+                            ? 'Publishing...'
+                            : 'Publish Weekly Schedule',
+                      ),
                       style: FilledButton.styleFrom(
                         backgroundColor: _green,
                         foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 11,
+                        ),
                       ),
                     ),
                 ],
@@ -668,7 +776,11 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
                   padding: EdgeInsets.only(top: 8),
                   child: Text(
                     'Weekly schedule is live. It repeats automatically; saved edits sync to students.',
-                    style: TextStyle(color: _green, fontSize: 12, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      color: _green,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
             ],
@@ -713,7 +825,10 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
                 filled: true,
                 fillColor: const Color(0xFFF7FAF8),
                 isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                contentPadding: const EdgeInsets.symmetric(
+                  vertical: 10,
+                  horizontal: 12,
+                ),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
                   borderSide: const BorderSide(color: _line),
@@ -732,27 +847,33 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
                 _TimeFilterChip(
                   label: 'All Times',
                   selected: _selectedTimeFilter == _TimeFilter.all,
-                  onSelected: () => setState(() => _selectedTimeFilter = _TimeFilter.all),
+                  onSelected: () =>
+                      setState(() => _selectedTimeFilter = _TimeFilter.all),
                 ),
                 _TimeFilterChip(
                   label: 'Morning (Before 12 PM)',
                   selected: _selectedTimeFilter == _TimeFilter.morning,
-                  onSelected: () => setState(() => _selectedTimeFilter = _TimeFilter.morning),
+                  onSelected: () =>
+                      setState(() => _selectedTimeFilter = _TimeFilter.morning),
                 ),
                 _TimeFilterChip(
                   label: 'Afternoon (12 - 5 PM)',
                   selected: _selectedTimeFilter == _TimeFilter.afternoon,
-                  onSelected: () => setState(() => _selectedTimeFilter = _TimeFilter.afternoon),
+                  onSelected: () => setState(
+                    () => _selectedTimeFilter = _TimeFilter.afternoon,
+                  ),
                 ),
                 _TimeFilterChip(
                   label: 'Evening (5 - 8 PM)',
                   selected: _selectedTimeFilter == _TimeFilter.evening,
-                  onSelected: () => setState(() => _selectedTimeFilter = _TimeFilter.evening),
+                  onSelected: () =>
+                      setState(() => _selectedTimeFilter = _TimeFilter.evening),
                 ),
                 _TimeFilterChip(
                   label: 'Night (After 8 PM)',
                   selected: _selectedTimeFilter == _TimeFilter.night,
-                  onSelected: () => setState(() => _selectedTimeFilter = _TimeFilter.night),
+                  onSelected: () =>
+                      setState(() => _selectedTimeFilter = _TimeFilter.night),
                 ),
               ],
             ),
@@ -778,7 +899,11 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
             const SizedBox(height: 12),
             const Text(
               'No scheduled trips found',
-              style: TextStyle(color: _ink, fontSize: 16, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                color: _ink,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
             ),
             const SizedBox(height: 4),
             Text(
@@ -804,13 +929,16 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
           onToggleActive: (val) => _toggleTripActive(trip, val),
           onEdit: () => _openTripEditor(trip: trip),
           onDelete: () => _deleteTrip(trip),
+          onAssignBus: () => _openAssignBusDialog(trip),
         );
       },
     );
   }
 
   Widget _buildRulesSection() {
-    final rules = _currentSchedule?.generalRules ?? OfficialBusScheduleData.standardInstituteRules;
+    final rules =
+        _currentSchedule?.generalRules ??
+        OfficialBusScheduleData.standardInstituteRules;
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -838,21 +966,33 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          ...rules.map((rule) => Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('• ', style: TextStyle(color: _green, fontWeight: FontWeight.bold)),
-                    Expanded(
-                      child: Text(
-                        rule,
-                        style: const TextStyle(color: Color(0xFF33443F), fontSize: 13, height: 1.4),
+          ...rules.map(
+            (rule) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '• ',
+                    style: TextStyle(
+                      color: _green,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      rule,
+                      style: const TextStyle(
+                        color: Color(0xFF33443F),
+                        fontSize: 13,
+                        height: 1.4,
                       ),
                     ),
-                  ],
-                ),
-              )),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -953,12 +1093,14 @@ class _TripCard extends StatefulWidget {
     required this.onToggleActive,
     required this.onEdit,
     required this.onDelete,
+    this.onAssignBus,
   });
 
   final ScheduledTrip trip;
   final ValueChanged<bool> onToggleActive;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final VoidCallback? onAssignBus;
 
   @override
   State<_TripCard> createState() => _TripCardState();
@@ -996,7 +1138,10 @@ class _TripCardState extends State<_TripCard> {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
                     color: trip.isActive ? _mint : const Color(0xFFF5F5F5),
                     borderRadius: BorderRadius.circular(8),
@@ -1027,7 +1172,11 @@ class _TripCardState extends State<_TripCard> {
                       const SizedBox(height: 3),
                       Row(
                         children: [
-                          Icon(Icons.access_time_filled, size: 13, color: _green),
+                          Icon(
+                            Icons.access_time_filled,
+                            size: 13,
+                            color: _green,
+                          ),
                           const SizedBox(width: 4),
                           Text(
                             '${trip.departureTime} → ${trip.arrivalTime}',
@@ -1038,14 +1187,53 @@ class _TripCardState extends State<_TripCard> {
                             ),
                           ),
                           const SizedBox(width: 12),
-                          const Icon(Icons.directions_bus_outlined, size: 13, color: _muted),
-                          const SizedBox(width: 4),
-                          Text(
-                            trip.registrationNumber,
-                            style: const TextStyle(color: _muted, fontSize: 12),
+                          InkWell(
+                            onTap: widget.onAssignBus,
+                            borderRadius: BorderRadius.circular(6),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _mint,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.directions_bus_outlined,
+                                    size: 12,
+                                    color: _green,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    trip.driverName?.isNotEmpty == true
+                                        ? '${trip.registrationNumber} · ${trip.driverName}'
+                                        : trip.registrationNumber,
+                                    style: const TextStyle(
+                                      color: _green,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 2),
+                                  const Icon(
+                                    Icons.edit,
+                                    size: 10,
+                                    color: _green,
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                           const SizedBox(width: 12),
-                          const Icon(Icons.event_seat_outlined, size: 13, color: _muted),
+                          const Icon(
+                            Icons.event_seat_outlined,
+                            size: 13,
+                            color: _muted,
+                          ),
                           const SizedBox(width: 4),
                           Text(
                             '${trip.totalSeats} seats',
@@ -1063,19 +1251,40 @@ class _TripCardState extends State<_TripCard> {
                       activeThumbColor: _green,
                       onChanged: widget.onToggleActive,
                     ),
+                    if (widget.onAssignBus != null)
+                      IconButton(
+                        tooltip: 'Assign Bus',
+                        icon: const Icon(
+                          Icons.directions_bus_filled_outlined,
+                          size: 18,
+                          color: _green,
+                        ),
+                        onPressed: widget.onAssignBus,
+                      ),
                     IconButton(
                       tooltip: 'Edit Trip',
-                      icon: const Icon(Icons.edit_outlined, size: 18, color: _muted),
+                      icon: const Icon(
+                        Icons.edit_outlined,
+                        size: 18,
+                        color: _muted,
+                      ),
                       onPressed: widget.onEdit,
                     ),
                     IconButton(
                       tooltip: 'Delete Trip',
-                      icon: const Icon(Icons.delete_outline, size: 18, color: Color(0xFFBA1A1A)),
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        size: 18,
+                        color: Color(0xFFBA1A1A),
+                      ),
                       onPressed: widget.onDelete,
                     ),
                     IconButton(
                       tooltip: _expanded ? 'Hide stops' : 'View stops',
-                      icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more, color: _muted),
+                      icon: Icon(
+                        _expanded ? Icons.expand_less : Icons.expand_more,
+                        color: _muted,
+                      ),
                       onPressed: () => setState(() => _expanded = !_expanded),
                     ),
                   ],
@@ -1096,7 +1305,11 @@ class _TripCardState extends State<_TripCard> {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.warning_amber_rounded, size: 16, color: Color(0xFFF08C00)),
+                  const Icon(
+                    Icons.warning_amber_rounded,
+                    size: 16,
+                    color: Color(0xFFF08C00),
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -1151,7 +1364,9 @@ class _TripCardState extends State<_TripCard> {
                                 width: 14,
                                 height: 14,
                                 decoration: BoxDecoration(
-                                  color: isFirst || isLast ? _green : Colors.white,
+                                  color: isFirst || isLast
+                                      ? _green
+                                      : Colors.white,
                                   shape: BoxShape.circle,
                                   border: Border.all(
                                     color: _green,
@@ -1160,11 +1375,7 @@ class _TripCardState extends State<_TripCard> {
                                 ),
                               ),
                               if (!isLast)
-                                Container(
-                                  width: 2,
-                                  height: 28,
-                                  color: _line,
-                                ),
+                                Container(width: 2, height: 28, color: _line),
                             ],
                           ),
                           const SizedBox(width: 14),
@@ -1178,7 +1389,9 @@ class _TripCardState extends State<_TripCard> {
                                     child: Text(
                                       stop.stopName,
                                       style: TextStyle(
-                                        color: isFirst || isLast ? _ink : const Color(0xFF3B4843),
+                                        color: isFirst || isLast
+                                            ? _ink
+                                            : const Color(0xFF3B4843),
                                         fontWeight: isFirst || isLast
                                             ? FontWeight.w700
                                             : FontWeight.w500,
@@ -1253,16 +1466,36 @@ class _TripEditorDialogState extends State<_TripEditorDialog> {
   void initState() {
     super.initState();
     final t = widget.trip;
-    _titleController = TextEditingController(text: t?.title ?? 'Local Round Trip');
-    _departureController = TextEditingController(text: t?.departureTime ?? '08:00 AM');
-    _arrivalController = TextEditingController(text: t?.arrivalTime ?? '08:45 AM');
-    _regController = TextEditingController(text: t?.registrationNumber ?? 'PB-12-Bus-01');
-    _seatsController = TextEditingController(text: (t?.totalSeats ?? 35).toString());
+    _titleController = TextEditingController(
+      text: t?.title ?? 'Local Round Trip',
+    );
+    _departureController = TextEditingController(
+      text: t?.departureTime ?? '08:00 AM',
+    );
+    _arrivalController = TextEditingController(
+      text: t?.arrivalTime ?? '08:45 AM',
+    );
+    _regController = TextEditingController(
+      text: t?.registrationNumber ?? 'PB-12-Bus-01',
+    );
+    _seatsController = TextEditingController(
+      text: (t?.totalSeats ?? 35).toString(),
+    );
     _noteController = TextEditingController(text: t?.note ?? '');
-    _stops = t != null ? List.from(t.stops) : [
-      const BusStopSchedule(stopName: 'Departure from main campus', time: '08:00 AM', type: 'departure'),
-      const BusStopSchedule(stopName: 'Arrival at main campus', time: '08:45 AM', type: 'arrival'),
-    ];
+    _stops = t != null
+        ? List.from(t.stops)
+        : [
+            const BusStopSchedule(
+              stopName: 'Departure from main campus',
+              time: '08:00 AM',
+              type: 'departure',
+            ),
+            const BusStopSchedule(
+              stopName: 'Arrival at main campus',
+              time: '08:45 AM',
+              type: 'arrival',
+            ),
+          ];
   }
 
   @override
@@ -1279,7 +1512,11 @@ class _TripEditorDialogState extends State<_TripEditorDialog> {
   void _addStop() {
     setState(() {
       _stops.add(
-        const BusStopSchedule(stopName: 'New stop name', time: '08:15 AM', type: 'both'),
+        const BusStopSchedule(
+          stopName: 'New stop name',
+          time: '08:15 AM',
+          type: 'both',
+        ),
       );
     });
   }
@@ -1302,7 +1539,9 @@ class _TripEditorDialogState extends State<_TripEditorDialog> {
       totalSeats: int.tryParse(_seatsController.text.trim()) ?? 35,
       availableSeats: int.tryParse(_seatsController.text.trim()) ?? 35,
       isActive: widget.trip?.isActive ?? true,
-      note: _noteController.text.trim().isNotEmpty ? _noteController.text.trim() : null,
+      note: _noteController.text.trim().isNotEmpty
+          ? _noteController.text.trim()
+          : null,
       stops: _stops,
     );
 
@@ -1328,8 +1567,14 @@ class _TripEditorDialogState extends State<_TripEditorDialog> {
                     const Icon(Icons.directions_bus_rounded, color: _green),
                     const SizedBox(width: 10),
                     Text(
-                      widget.trip == null ? 'Add Scheduled Trip' : 'Edit Scheduled Trip',
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: _ink),
+                      widget.trip == null
+                          ? 'Add Scheduled Trip'
+                          : 'Edit Scheduled Trip',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: _ink,
+                      ),
                     ),
                     const Spacer(),
                     IconButton(
@@ -1352,7 +1597,8 @@ class _TripEditorDialogState extends State<_TripEditorDialog> {
                             labelText: 'Trip Route Title',
                             hintText: 'e.g. Local Trip to Bela Chowk and back',
                           ),
-                          validator: (v) => (v == null || v.isEmpty) ? 'Enter title' : null,
+                          validator: (v) =>
+                              (v == null || v.isEmpty) ? 'Enter title' : null,
                         ),
                         const SizedBox(height: 14),
                         Row(
@@ -1360,27 +1606,84 @@ class _TripEditorDialogState extends State<_TripEditorDialog> {
                             Expanded(
                               child: TextFormField(
                                 controller: _departureController,
-                                decoration: const InputDecoration(labelText: 'Departure Time (e.g. 08:15 AM)'),
-                                validator: (v) => (v == null || v.isEmpty) ? 'Required' : null,
+                                decoration: const InputDecoration(
+                                  labelText: 'Departure Time (e.g. 08:15 AM)',
+                                ),
+                                validator: (v) => (v == null || v.isEmpty)
+                                    ? 'Required'
+                                    : null,
                               ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
                               child: TextFormField(
                                 controller: _arrivalController,
-                                decoration: const InputDecoration(labelText: 'Arrival Time (e.g. 08:50 AM)'),
-                                validator: (v) => (v == null || v.isEmpty) ? 'Required' : null,
+                                decoration: const InputDecoration(
+                                  labelText: 'Arrival Time (e.g. 08:50 AM)',
+                                ),
+                                validator: (v) => (v == null || v.isEmpty)
+                                    ? 'Required'
+                                    : null,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Assign Bus from Fleet:',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: _muted,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children:
+                              [
+                                {'reg': 'PB-12-Bus-01', 'seats': 35},
+                                {'reg': 'PB-12-Bus-02', 'seats': 35},
+                                {'reg': 'PB-12-Bus-03', 'seats': 35},
+                                {'reg': 'PB-12-Bus-04', 'seats': 40},
+                                {'reg': 'PB-12-Bus-05', 'seats': 35},
+                              ].map((b) {
+                                final reg = b['reg'] as String;
+                                final seats = b['seats'] as int;
+                                final isSel = _regController.text.trim() == reg;
+                                return ChoiceChip(
+                                  label: Text(
+                                    reg,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: isSel ? Colors.white : _ink,
+                                    ),
+                                  ),
+                                  selected: isSel,
+                                  selectedColor: _green,
+                                  onSelected: (val) {
+                                    if (val) {
+                                      setState(() {
+                                        _regController.text = reg;
+                                        _seatsController.text = seats
+                                            .toString();
+                                      });
+                                    }
+                                  },
+                                );
+                              }).toList(),
+                        ),
+                        const SizedBox(height: 12),
                         Row(
                           children: [
                             Expanded(
                               child: TextFormField(
                                 controller: _regController,
-                                decoration: const InputDecoration(labelText: 'Bus Reg Number (e.g. PB-12-Bus-01)'),
+                                decoration: const InputDecoration(
+                                  labelText:
+                                      'Bus Reg Number (e.g. PB-12-Bus-01)',
+                                ),
                               ),
                             ),
                             const SizedBox(width: 12),
@@ -1388,7 +1691,9 @@ class _TripEditorDialogState extends State<_TripEditorDialog> {
                               child: TextFormField(
                                 controller: _seatsController,
                                 keyboardType: TextInputType.number,
-                                decoration: const InputDecoration(labelText: 'Total Seats'),
+                                decoration: const InputDecoration(
+                                  labelText: 'Total Seats',
+                                ),
                               ),
                             ),
                           ],
@@ -1398,7 +1703,8 @@ class _TripEditorDialogState extends State<_TripEditorDialog> {
                           controller: _noteController,
                           decoration: const InputDecoration(
                             labelText: 'Special Note (optional)',
-                            hintText: 'e.g. Pickup done 10 min after train arrival',
+                            hintText:
+                                'e.g. Pickup done 10 min after train arrival',
                           ),
                         ),
                         const SizedBox(height: 20),
@@ -1407,7 +1713,11 @@ class _TripEditorDialogState extends State<_TripEditorDialog> {
                           children: [
                             const Text(
                               'INTERMEDIATE STOPS',
-                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: _muted),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: _muted,
+                              ),
                             ),
                             TextButton.icon(
                               onPressed: _addStop,
@@ -1433,7 +1743,9 @@ class _TripEditorDialogState extends State<_TripEditorDialog> {
                                       isDense: true,
                                     ),
                                     onChanged: (val) {
-                                      _stops[idx] = stop.copyWith(stopName: val);
+                                      _stops[idx] = stop.copyWith(
+                                        stopName: val,
+                                      );
                                     },
                                   ),
                                 ),
@@ -1453,7 +1765,11 @@ class _TripEditorDialogState extends State<_TripEditorDialog> {
                                 ),
                                 if (_stops.length > 2) ...[
                                   IconButton(
-                                    icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
+                                    icon: const Icon(
+                                      Icons.delete_outline,
+                                      size: 18,
+                                      color: Colors.red,
+                                    ),
                                     onPressed: () => _removeStop(idx),
                                   ),
                                 ],
@@ -1486,6 +1802,200 @@ class _TripEditorDialogState extends State<_TripEditorDialog> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Dialog to assign a bus vehicle and driver to a scheduled trip.
+class AssignBusToTripDialog extends StatefulWidget {
+  const AssignBusToTripDialog({
+    super.key,
+    required this.trip,
+    required this.onAssign,
+  });
+
+  final ScheduledTrip trip;
+  final void Function(
+    String registration,
+    int seats,
+    String? driverName,
+    String? driverPhone,
+  )
+  onAssign;
+
+  @override
+  State<AssignBusToTripDialog> createState() => _AssignBusToTripDialogState();
+}
+
+class _AssignBusToTripDialogState extends State<AssignBusToTripDialog> {
+  late final TextEditingController _regController;
+  late final TextEditingController _seatsController;
+  late final TextEditingController _driverNameController;
+  late final TextEditingController _driverPhoneController;
+
+  static const _fleetBuses = [
+    {'reg': 'PB-12-Bus-01', 'seats': 35},
+    {'reg': 'PB-12-Bus-02', 'seats': 35},
+    {'reg': 'PB-12-Bus-03', 'seats': 35},
+    {'reg': 'PB-12-Bus-04', 'seats': 40},
+    {'reg': 'PB-12-Bus-05', 'seats': 35},
+    {'reg': 'PB-12-Bus-06', 'seats': 50},
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _regController = TextEditingController(
+      text: widget.trip.registrationNumber,
+    );
+    _seatsController = TextEditingController(
+      text: widget.trip.totalSeats.toString(),
+    );
+    _driverNameController = TextEditingController(
+      text: widget.trip.driverName ?? '',
+    );
+    _driverPhoneController = TextEditingController(
+      text: widget.trip.driverPhone ?? '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _regController.dispose();
+    _seatsController.dispose();
+    _driverNameController.dispose();
+    _driverPhoneController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Assign Bus: Trip ${widget.trip.tripNumber}'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                widget.trip.title,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: _ink,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${widget.trip.departureTime} → ${widget.trip.arrivalTime}',
+                style: const TextStyle(
+                  color: _green,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Select Fleet Vehicle:',
+                style: TextStyle(fontSize: 12, color: _muted),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: _fleetBuses.map((b) {
+                  final reg = b['reg'] as String;
+                  final seats = b['seats'] as int;
+                  final isSelected = _regController.text.trim() == reg;
+                  return ChoiceChip(
+                    label: Text(
+                      reg,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: isSelected ? Colors.white : _ink,
+                      ),
+                    ),
+                    selected: isSelected,
+                    selectedColor: _green,
+                    onSelected: (val) {
+                      if (val) {
+                        setState(() {
+                          _regController.text = reg;
+                          _seatsController.text = seats.toString();
+                        });
+                      }
+                    },
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _regController,
+                decoration: const InputDecoration(
+                  labelText: 'Registration Number',
+                  hintText: 'e.g. PB-12-Bus-01',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _seatsController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Seat Capacity',
+                  hintText: '35',
+                ),
+              ),
+              const SizedBox(height: 12),
+              DriverPickerDropdown(
+                driverType: 'bus',
+                initialName: _driverNameController.text,
+                labelText: 'Assigned Bus Driver',
+                onSelected: (name, phone) {
+                  _driverNameController.text = name;
+                  if (phone != null && phone.isNotEmpty) {
+                    _driverPhoneController.text = phone;
+                  }
+                },
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _driverPhoneController,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Driver Phone (Optional)',
+                  hintText: '+91 98765 43210',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: _green),
+          onPressed: () {
+            final reg = _regController.text.trim();
+            final seats = int.tryParse(_seatsController.text.trim()) ?? 35;
+            final driverName = _driverNameController.text.trim();
+            final driverPhone = _driverPhoneController.text.trim();
+            if (reg.isNotEmpty) {
+              widget.onAssign(
+                reg,
+                seats,
+                driverName.isNotEmpty ? driverName : null,
+                driverPhone.isNotEmpty ? driverPhone : null,
+              );
+              Navigator.of(context).pop();
+            }
+          },
+          child: const Text('Assign Bus & Driver'),
+        ),
+      ],
     );
   }
 }

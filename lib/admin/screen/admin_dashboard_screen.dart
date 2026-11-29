@@ -139,29 +139,39 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   void _openBusFleet() =>
-      _openManagementScreen(const BusManagementScreen());
+      _openManagementScreen(BusManagementScreen(adminProfile: _profile));
 
   void _openStudents() {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const StudentManagementScreen()),
+      MaterialPageRoute<void>(
+        builder: (_) => StudentManagementScreen(adminProfile: _profile),
+      ),
     );
   }
 
-  void _openCartLocations() =>
-      _openManagementScreen(const CartLocationManagementScreen());
+  void _openCartLocations() => _openManagementScreen(
+    CartLocationManagementScreen(adminProfile: _profile),
+  );
 
-  void _openRides() => _openManagementScreen(const RideManagementScreen());
+  void _openRides() =>
+      _openManagementScreen(RideManagementScreen(adminProfile: _profile));
 
-  void _openTickets() => _openManagementScreen(const TicketManagementScreen());
+  void _openTickets() =>
+      _openManagementScreen(TicketManagementScreen(adminProfile: _profile));
+
+  void _openDrivers() =>
+      _openManagementScreen(DriverManagementScreen(adminProfile: _profile));
 
   void _openManagementScreen(Widget screen) {
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
   }
 
   void _openBusSchedules() {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const BusScheduleScreen()));
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BusScheduleScreen(adminProfile: _profile),
+      ),
+    );
   }
 
   void _refresh() {
@@ -170,6 +180,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_profile.role == AdminRole.busAdmin) {
+      return BusAdminDashboardScreen(
+        adminProfile: _profile,
+        firestore: _firestore,
+      );
+    }
+    if (_profile.role == AdminRole.evAdmin) {
+      return EvAdminDashboardScreen(
+        adminProfile: _profile,
+        firestore: _firestore,
+      );
+    }
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final showSidebar = constraints.maxWidth >= 1000;
@@ -196,6 +219,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     onOpenRides: _openRides,
                     onOpenTickets: _openTickets,
                     onOpenStudents: _openStudents,
+                    onOpenDrivers: _openDrivers,
                   ),
                 ),
           body: Row(
@@ -216,6 +240,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   onOpenRides: _openRides,
                   onOpenTickets: _openTickets,
                   onOpenStudents: _openStudents,
+                  onOpenDrivers: _openDrivers,
                 ),
               Expanded(
                 child: Column(
@@ -323,56 +348,52 @@ class _DashboardTopBar extends StatelessWidget {
               onPressed: onOpenSidebar,
             ),
             const SizedBox(width: 4),
-          ] else if (onToggleSidebar != null) ...[
-            IconButton(
-              tooltip: isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar',
-              icon: Icon(
-                isSidebarCollapsed ? Icons.menu_rounded : Icons.menu_open_rounded,
-                color: _ink,
-              ),
-              onPressed: onToggleSidebar,
-            ),
-            const SizedBox(width: 4),
           ],
-          Flexible(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (MediaQuery.sizeOf(context).width >= 600)
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (MediaQuery.sizeOf(context).width >= 600)
+                      const Text(
+                        'Workspace  /  ',
+                        style: TextStyle(color: _muted),
+                      ),
                     const Text(
-                      'Workspace  /  ',
-                      style: TextStyle(color: _muted),
-                    ),
-                  const Text(
-                    'Overview',
-                    style: TextStyle(color: _ink, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(width: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _mint,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Text(
-                      'Super Admin',
+                      'Overview',
                       style: TextStyle(
-                        color: _green,
-                        fontSize: 10,
+                        color: _ink,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _mint,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Text(
+                        'Super Admin',
+                        style: TextStyle(
+                          color: _green,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-          const Spacer(),
+          const SizedBox(width: 12),
           if (MediaQuery.sizeOf(context).width >= 720) ...[
             OutlinedButton.icon(
               onPressed: onOpenBusDashboard,
