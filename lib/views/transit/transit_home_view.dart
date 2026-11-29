@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:sarthi_app/controllers/transit_controller.dart';
 import 'package:sarthi_app/core/app_colors.dart';
 import 'package:sarthi_app/models/bus.dart';
@@ -7,8 +8,8 @@ import 'package:sarthi_app/models/ticket.dart';
 import 'package:sarthi_app/services/transit_service.dart';
 import 'package:sarthi_app/views/profile_page.dart';
 import 'package:sarthi_app/views/transit/bus_live_tracking_sheet.dart';
+import 'package:sarthi_app/views/transit/bus_qr_scanner_view.dart';
 import 'package:sarthi_app/views/transit/campus_map_view.dart';
-import 'package:sarthi_app/views/widgets/qr_code_widget.dart';
 
 /// Main transit screen for students powered by Firebase.
 class TransitHomeView extends StatefulWidget {
@@ -22,6 +23,7 @@ class _TransitHomeViewState extends State<TransitHomeView> {
   final _controller = TransitController(FirebaseTransitService());
   bool _isRequesting = false;
   final Set<String> _dismissedNoticeRideIds = {};
+  final Set<String> _notifiedDestinationTicketIds = {};
 
   /// Dynamic campus stops derived directly from CampusMapView.campusLocations
   List<String> get _campusStops => CampusMapView.stopNames;
@@ -44,7 +46,89 @@ class _TransitHomeViewState extends State<TransitHomeView> {
   }
 
   void _refresh() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    _checkBusDestinationReached();
+  }
+
+  void _checkBusDestinationReached() {
+    final boardedTickets =
+        _controller.tickets.where((t) => t.isConfirmed && !t.isCancelled);
+    for (final ticket in boardedTickets) {
+      if (_notifiedDestinationTicketIds.contains(ticket.id)) continue;
+      final dest = ticket.destination.trim().toLowerCase();
+      if (dest.isEmpty) continue;
+
+      Bus? matchedBus;
+      for (final b in _controller.buses) {
+        final sameId = ticket.bus.id.isNotEmpty && b.id == ticket.bus.id;
+        final sameRoute = ticket.bus.route.isNotEmpty &&
+            b.route.trim().toLowerCase() == ticket.bus.route.trim().toLowerCase();
+        if (sameId || sameRoute) {
+          matchedBus = b;
+          break;
+        }
+      }
+      if (matchedBus == null) continue;
+
+      final candidates = <String>[
+        if (matchedBus.currentLocation != null) matchedBus.currentLocation!,
+        if (matchedBus.stops.isNotEmpty &&
+            matchedBus.currentStopIndex >= 0 &&
+            matchedBus.currentStopIndex < matchedBus.stops.length)
+          matchedBus.stops[matchedBus.currentStopIndex].name,
+      ];
+
+      final reached = candidates.any((stopName) {
+        final s = stopName.trim().toLowerCase();
+        return s.isNotEmpty &&
+            (s == dest || s.contains(dest) || dest.contains(s));
+      });
+
+      if (reached) {
+        _notifiedDestinationTicketIds.add(ticket.id);
+        HapticFeedback.heavyImpact();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          showDialog<void>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              title: const Row(
+                children: [
+                  Icon(Icons.notifications_active_rounded,
+                      color: AppColors.emerald, size: 26),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Destination Reached!',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+                    ),
+                  ),
+                ],
+              ),
+              content: Text(
+                'Your bus (${matchedBus!.route}) has reached your destination: ${ticket.destination}.',
+                style: const TextStyle(fontSize: 14, color: Color(0xFF374151)),
+              ),
+              actions: [
+                ElevatedButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.emerald,
+                    foregroundColor: Colors.white,
+                  ),
+                  child: const Text('OK'),
+                ),
+              ],
+            ),
+          );
+        });
+      }
+    }
   }
 
   @override
@@ -139,9 +223,9 @@ class _TransitHomeViewState extends State<TransitHomeView> {
           onPressed: _ticketsSheet,
           tooltip: 'My Tickets',
           icon: Badge(
-            isLabelVisible: _controller.tickets.isNotEmpty,
+            isLabelVisible: _controller.tickets.any((ticket) => ticket.isActive),
             label: Text(
-              '${_controller.tickets.where((ticket) => !ticket.isUsed).length}',
+              '${_controller.tickets.where((ticket) => ticket.isActive).length}',
             ),
             backgroundColor: AppColors.emerald,
             child: const Icon(
@@ -871,12 +955,19 @@ class _TransitHomeViewState extends State<TransitHomeView> {
   }
 
   Widget _busList() {
+<<<<<<< HEAD
     final activeTickets = _controller.tickets
         .where((t) => !t.isConfirmed)
         .toList();
+=======
+    final activeTickets =
+        _controller.tickets.where((t) => t.isActive).toList();
+    final nonCancelledTickets =
+        _controller.tickets.where((t) => !t.isCancelled).toList();
+>>>>>>> Kunal_branch
     final latestActiveTicket = activeTickets.isNotEmpty
         ? activeTickets.first
-        : (_controller.tickets.isNotEmpty ? _controller.tickets.first : null);
+        : (nonCancelledTickets.isNotEmpty ? nonCancelledTickets.first : null);
 
     final displayedBuses = _controller.activeDisplayedBuses;
 
@@ -1068,7 +1159,7 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  isConfirmed ? 'Receipt' : 'Show QR',
+                  isConfirmed ? 'Receipt' : 'Confirm',
                   style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
@@ -1685,80 +1776,103 @@ class _TransitHomeViewState extends State<TransitHomeView> {
   }
 
   void _showTicketDialog(Ticket ticket) {
+    bool isSubmitting = false;
+    String? errorMsg;
+
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          Future<void> confirmWithCode(String code, String method) async {
+            if (isSubmitting) return;
+            setDialogState(() {
+              isSubmitting = true;
+              errorMsg = null;
+            });
+            try {
+              final updated = await _controller.confirmBusTicket(
+                ticket: ticket,
+                code: code,
+                method: method,
+              );
+              if (!ctx.mounted) return;
+              Navigator.pop(ctx);
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Ticket ${updated.id} confirmed! Have a safe trip.'),
+                    backgroundColor: AppColors.emerald,
+                  ),
+                );
+              }
+            } catch (e) {
+              if (!ctx.mounted) return;
+              setDialogState(() {
+                isSubmitting = false;
+                errorMsg = e.toString().replaceAll('Exception: ', '');
+              });
+            }
+          }
+
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Icon(
-                  ticket.isConfirmed
-                      ? Icons.verified_rounded
-                      : Icons.check_circle,
-                  color: ticket.isConfirmed
-                      ? const Color(0xFF2563EB)
-                      : AppColors.emerald,
-                  size: 26,
+                Row(
+                  children: [
+                    Icon(
+                      ticket.isConfirmed
+                          ? Icons.verified_rounded
+                          : Icons.confirmation_number_rounded,
+                      color: ticket.isConfirmed
+                          ? const Color(0xFF2563EB)
+                          : AppColors.emerald,
+                      size: 26,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      ticket.isConfirmed ? 'Ticket Boarded' : 'Confirm Ticket',
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    ),
+                  ],
                 ),
+<<<<<<< HEAD
                 const SizedBox(width: 8),
                 Text(
                   ticket.isConfirmed ? 'Ticket Boarded' : 'Ticket Confirmed',
                   style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 16,
+=======
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: ticket.isConfirmed
+                        ? const Color(0xFFDBEAFE)
+                        : const Color(0xFFDCFCE7),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    ticket.isConfirmed ? 'BOARDED' : 'VALID',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: ticket.isConfirmed
+                          ? const Color(0xFF1D4ED8)
+                          : const Color(0xFF15803D),
+                    ),
+>>>>>>> Kunal_branch
                   ),
                 ),
               ],
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: ticket.isConfirmed
-                    ? const Color(0xFFDBEAFE)
-                    : const Color(0xFFDCFCE7),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(
-                ticket.isConfirmed ? 'BOARDED' : 'VALID',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
-                  color: ticket.isConfirmed
-                      ? const Color(0xFF1D4ED8)
-                      : const Color(0xFF15803D),
-                ),
-              ),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Text(
-              ticket.bus.route,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Departure: ${ticket.bus.departureTime} · ${ticket.bus.registrationNumber}',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
-            ),
-            const SizedBox(height: 10),
-            // Pickup and destination chips
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF9FAFB),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFE5E7EB)),
-              ),
+            content: SingleChildScrollView(
               child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
+<<<<<<< HEAD
                   Row(
                     children: [
                       const Icon(
@@ -1773,15 +1887,152 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
                         ),
+=======
+                  Text(
+                    ticket.bus.route,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Departure: ${ticket.bus.departureTime} · ${ticket.bus.registrationNumber}',
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                  ),
+                  const SizedBox(height: 10),
+                  // Pickup and destination chips
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF9FAFB),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFE5E7EB)),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.circle, color: AppColors.emerald, size: 8),
+                            const SizedBox(width: 6),
+                            const Text(
+                              'Pickup: ',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                            ),
+                            Expanded(
+                              child: Text(
+                                ticket.pickup,
+                                style: const TextStyle(fontSize: 12),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Divider(height: 10),
+                        Row(
+                          children: [
+                            const Icon(Icons.location_on,
+                                color: Colors.redAccent, size: 10),
+                            const SizedBox(width: 6),
+                            const Text(
+                              'Drop: ',
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                            ),
+                            Expanded(
+                              child: Text(
+                                ticket.destination,
+                                style: const TextStyle(fontSize: 12),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: AppColors.emerald.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.emerald.withValues(alpha: 0.3)),
+                    ),
+                    child: Text(
+                      ticket.id,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1.2,
+                        color: AppColors.emerald,
+>>>>>>> Kunal_branch
                       ),
-                      Expanded(
-                        child: Text(
-                          ticket.pickup,
-                          style: const TextStyle(fontSize: 12),
-                          overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  if (ticket.isConfirmed)
+                    const Text(
+                      '✓ Boarding confirmed. Welcome aboard!',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF1D4ED8),
+                      ),
+                    )
+                  else ...[
+                    // Scan Driver's QR Code with camera
+                    SizedBox(
+                      width: double.infinity,
+                      height: 46,
+                      child: ElevatedButton.icon(
+                        onPressed: isSubmitting
+                            ? null
+                            : () async {
+                                final scanned = await Navigator.of(context).push<String>(
+                                  MaterialPageRoute<String>(
+                                    builder: (_) => const BusQrScannerView(),
+                                  ),
+                                );
+                                if (scanned != null && scanned.trim().isNotEmpty) {
+                                  await confirmWithCode(scanned, 'qr_scan');
+                                }
+                              },
+                        icon: isSubmitting
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.qr_code_scanner_rounded, size: 20),
+                        label: const Text(
+                          'Scan Driver QR Code',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.emerald,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (errorMsg != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        errorMsg!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFFDC2626),
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ],
+<<<<<<< HEAD
                   ),
                   const Divider(height: 10),
                   Row(
@@ -1831,37 +2082,26 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                   fontWeight: FontWeight.bold,
                   letterSpacing: 1.2,
                   color: AppColors.emerald,
+=======
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text(
+                  'Close',
+                  style: TextStyle(
+                    color: AppColors.emerald,
+                    fontWeight: FontWeight.bold,
+                  ),
+>>>>>>> Kunal_branch
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              ticket.isConfirmed
-                  ? '✓ Verified by driver. Welcome aboard!'
-                  : 'Show this QR code to the driver upon boarding to verify.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 11,
-                color: ticket.isConfirmed
-                    ? const Color(0xFF1D4ED8)
-                    : const Color(0xFF6B7280),
-                fontStyle: FontStyle.italic,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text(
-              'Close',
-              style: TextStyle(
-                color: AppColors.emerald,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -1922,10 +2162,12 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                             color: const Color(0xFFF9FAFB),
                             borderRadius: BorderRadius.circular(14),
                             child: InkWell(
-                              onTap: () {
-                                Navigator.pop(context);
-                                _showTicketDialog(ticket);
-                              },
+                              onTap: ticket.isCancelled
+                                  ? null
+                                  : () {
+                                      Navigator.pop(context);
+                                      _showTicketDialog(ticket);
+                                    },
                               borderRadius: BorderRadius.circular(14),
                               child: Container(
                                 padding: const EdgeInsets.all(16),
@@ -1938,12 +2180,16 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                                 child: Row(
                                   children: [
                                     Icon(
-                                      ticket.isConfirmed
-                                          ? Icons.verified_rounded
-                                          : Icons.confirmation_number_rounded,
-                                      color: ticket.isConfirmed
-                                          ? const Color(0xFF2563EB)
-                                          : AppColors.emerald,
+                                      ticket.isCancelled
+                                          ? Icons.cancel_outlined
+                                          : (ticket.isConfirmed
+                                                ? Icons.verified_rounded
+                                                : Icons.confirmation_number_rounded),
+                                      color: ticket.isCancelled
+                                          ? const Color(0xFF9CA3AF)
+                                          : (ticket.isConfirmed
+                                                ? const Color(0xFF2563EB)
+                                                : AppColors.emerald),
                                       size: 32,
                                     ),
                                     const SizedBox(width: 14),
@@ -1957,9 +2203,12 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                                               Expanded(
                                                 child: Text(
                                                   ticket.bus.route,
-                                                  style: const TextStyle(
+                                                  style: TextStyle(
                                                     fontWeight: FontWeight.bold,
                                                     fontSize: 14,
+                                                    color: ticket.isCancelled
+                                                        ? const Color(0xFF9CA3AF)
+                                                        : null,
                                                   ),
                                                 ),
                                               ),
@@ -1970,19 +2219,24 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                                                       vertical: 2,
                                                     ),
                                                 decoration: BoxDecoration(
-                                                  color: ticket.isConfirmed
-                                                      ? const Color(0xFFDBEAFE)
-                                                      : const Color(0xFFDCFCE7),
+                                                  color: ticket.isCancelled
+                                                      ? const Color(0xFFFEE2E2)
+                                                      : (ticket.isConfirmed
+                                                            ? const Color(0xFFDBEAFE)
+                                                            : const Color(0xFFDCFCE7)),
                                                   borderRadius:
                                                       BorderRadius.circular(4),
                                                 ),
                                                 child: Text(
-                                                  ticket.isConfirmed
-                                                      ? 'BOARDED'
-                                                      : 'VALID',
+                                                  ticket.isCancelled
+                                                      ? 'CANCELLED'
+                                                      : (ticket.isConfirmed
+                                                            ? 'BOARDED'
+                                                            : 'VALID'),
                                                   style: TextStyle(
                                                     fontSize: 9,
                                                     fontWeight: FontWeight.bold,
+<<<<<<< HEAD
                                                     color: ticket.isConfirmed
                                                         ? const Color(
                                                             0xFF1D4ED8,
@@ -1990,6 +2244,13 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                                                         : const Color(
                                                             0xFF15803D,
                                                           ),
+=======
+                                                    color: ticket.isCancelled
+                                                        ? const Color(0xFFDC2626)
+                                                        : (ticket.isConfirmed
+                                                              ? const Color(0xFF1D4ED8)
+                                                              : const Color(0xFF15803D)),
+>>>>>>> Kunal_branch
                                                   ),
                                                 ),
                                               ),

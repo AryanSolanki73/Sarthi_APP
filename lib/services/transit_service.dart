@@ -22,6 +22,11 @@ abstract class TransitService {
     required String pickup,
     required String destination,
   });
+  Future<Ticket> confirmBusTicket({
+    required Ticket ticket,
+    required String code,
+    String method = 'qr_scan',
+  });
   Stream<List<Ticket>> streamUserTickets();
   Future<void> seedInitialDataIfEmpty();
 }
@@ -146,13 +151,15 @@ class FirebaseTransitService implements TransitService {
     });
   }
 
-  /// Books a seat on a city bus, decrementing available seats in Firestore atomically.
+  /// Books a seat on a city bus, cancelling any previous unconfirmed ticket
+  /// for the same user and restoring its seat atomically in Firestore.
   @override
   Future<Ticket> bookBus(
     Bus bus, {
     required String pickup,
     required String destination,
   }) async {
+<<<<<<< HEAD
     // 1. Locate the bus document in Firestore
     DocumentReference<Map<String, dynamic>> busDocRef = _busesRef.doc(bus.id);
     DocumentSnapshot<Map<String, dynamic>> busSnapshot = await busDocRef.get();
@@ -211,9 +218,25 @@ class FirebaseTransitService implements TransitService {
     }
 
     final targetRef = busDocRef;
+=======
+    final uid = _currentUserId;
+    final busDocRef = _busesRef.doc(bus.id);
+>>>>>>> Kunal_branch
     final now = DateTime.now();
     final ticketId = 'TKT-${now.millisecondsSinceEpoch.toString().substring(7)}';
     final ticketDocRef = _ticketsRef.doc(ticketId);
+
+    // Find any previous active (unconfirmed, non-cancelled) tickets for this user
+    final existingSnap = await _ticketsRef.where('userId', isEqualTo: uid).get();
+    final previousActiveDocs = existingSnap.docs.where((doc) {
+      final data = doc.data();
+      final isUsed = data['isUsed'] == true;
+      final status = (data['status'] as String? ?? '').trim().toLowerCase();
+      return !isUsed &&
+          status != 'used' &&
+          status != 'cancelled' &&
+          status != 'completed';
+    }).toList();
 
     return await _firestore.runTransaction<Ticket>((transaction) async {
       final snap = await transaction.get(targetRef);
@@ -221,13 +244,79 @@ class FirebaseTransitService implements TransitService {
         throw Exception('Selected bus route does not exist.');
       }
 
+<<<<<<< HEAD
       final available = (snap.data()?['availableSeats'] as num?)?.toInt() ?? 0;
+=======
+      // Read distinct previous buses before performing any writes
+      final Map<String, DocumentSnapshot<Map<String, dynamic>>> prevBusSnaps = {};
+      for (final prevDoc in previousActiveDocs) {
+        final prevData = prevDoc.data();
+        final prevBusData = prevData['bus'] as Map<String, dynamic>? ?? {};
+        final prevBusId =
+            (prevData['busId'] as String? ?? prevBusData['id'] as String? ?? '')
+                .trim();
+        if (prevBusId.isNotEmpty &&
+            prevBusId != bus.id &&
+            !prevBusSnaps.containsKey(prevBusId)) {
+          prevBusSnaps[prevBusId] = await transaction.get(_busesRef.doc(prevBusId));
+        }
+      }
+
+      // Count freed seats per bus from cancelled previous tickets
+      int sameBusFreed = 0;
+      final Map<String, int> otherBusFreed = {};
+      for (final prevDoc in previousActiveDocs) {
+        final prevData = prevDoc.data();
+        final prevBusData = prevData['bus'] as Map<String, dynamic>? ?? {};
+        final prevBusId =
+            (prevData['busId'] as String? ?? prevBusData['id'] as String? ?? '')
+                .trim();
+        if (prevBusId == bus.id) {
+          sameBusFreed++;
+        } else if (prevBusId.isNotEmpty) {
+          otherBusFreed[prevBusId] = (otherBusFreed[prevBusId] ?? 0) + 1;
+        }
+      }
+
+      final available =
+          ((busSnapshot.data()?['availableSeats'] as num?)?.toInt() ?? 0) +
+              sameBusFreed;
+>>>>>>> Kunal_branch
       if (available <= 0) {
         throw Exception('Sorry, no seats remaining on this bus.');
       }
 
+<<<<<<< HEAD
       // Decrement seats
       transaction.update(targetRef, {'availableSeats': available - 1});
+=======
+      // Cancel all previous unconfirmed tickets for this user
+      for (final prevDoc in previousActiveDocs) {
+        transaction.update(prevDoc.reference, {
+          'status': 'Cancelled',
+          'isUsed': false,
+          'cancelledAt': FieldValue.serverTimestamp(),
+          'replacedByTicketId': ticketId,
+        });
+      }
+
+      // Restore seats on any other buses whose tickets were cancelled
+      for (final entry in otherBusFreed.entries) {
+        final prevSnap = prevBusSnaps[entry.key];
+        if (prevSnap != null && prevSnap.exists && prevSnap.data() != null) {
+          final prevAvail =
+              (prevSnap.data()!['availableSeats'] as num?)?.toInt() ?? 0;
+          final prevTotal =
+              (prevSnap.data()!['totalSeats'] as num?)?.toInt() ?? 35;
+          transaction.update(prevSnap.reference, {
+            'availableSeats': (prevAvail + entry.value).clamp(0, prevTotal),
+          });
+        }
+      }
+
+      // Decrement seat for the newly booked ticket
+      transaction.update(busDocRef, {'availableSeats': available - 1});
+>>>>>>> Kunal_branch
 
       final updatedBus = Bus(
         id: targetRef.id,
@@ -250,7 +339,7 @@ class FirebaseTransitService implements TransitService {
       final ticket = Ticket(
         id: ticketId,
         bus: updatedBus,
-        userId: _currentUserId,
+        userId: uid,
         userName: _currentUserName,
         userEmail: _currentUserEmail,
         pickup: pickup,
@@ -263,6 +352,123 @@ class FirebaseTransitService implements TransitService {
       transaction.set(ticketDocRef, ticket.toMap());
       return ticket;
     });
+  }
+
+  /// Confirms a student's bus ticket by scanning the driver's QR code
+  /// (`SARTHI:SB-xxxxxx` / `SB-xxxxxx`) or entering a ticket/bus number.
+  @override
+  Future<Ticket> confirmBusTicket({
+    required Ticket ticket,
+    required String code,
+    String method = 'qr_scan',
+  }) async {
+    var normalized = code.trim().toUpperCase();
+    if (normalized.startsWith('SARTHI:')) {
+      normalized = normalized.substring('SARTHI:'.length).trim();
+    }
+    if (normalized.isEmpty) {
+      throw Exception('Please scan a valid QR code or enter a ticket number.');
+    }
+
+    // 1. Check if the entered value is a ticket ID (e.g. TKT-xxxxxx)
+    if (normalized.startsWith('TKT-') || method == 'manual_ticket_number') {
+      final directDoc = await _ticketsRef.doc(normalized).get();
+      DocumentSnapshot<Map<String, dynamic>>? matchedTicketDoc;
+      if (directDoc.exists && directDoc.data() != null) {
+        matchedTicketDoc = directDoc;
+      } else {
+        final byId =
+            await _ticketsRef.where('id', isEqualTo: normalized).limit(1).get();
+        if (byId.docs.isNotEmpty) {
+          matchedTicketDoc = byId.docs.first;
+        }
+      }
+
+      if (matchedTicketDoc != null && matchedTicketDoc.data() != null) {
+        final data = matchedTicketDoc.data()!;
+        if (data['isUsed'] == true || data['status'] == 'Used') {
+          throw Exception('Ticket $normalized is already confirmed.');
+        }
+        await matchedTicketDoc.reference.update({
+          'isUsed': true,
+          'status': 'Used',
+          'confirmedAt': FieldValue.serverTimestamp(),
+          'confirmedMethod': method,
+        });
+        final updatedSnap = await matchedTicketDoc.reference.get();
+        return Ticket.fromDoc(updatedSnap);
+      }
+    }
+
+    // 2. Otherwise treat as driver's boarding code (SB-xxxxxx or 6 digits)
+    final candidateCodes = <String>{
+      normalized,
+      if (!normalized.startsWith('SB-') &&
+          RegExp(r'^\d{4,8}$').hasMatch(normalized))
+        'SB-$normalized',
+    };
+
+    Map<String, dynamic>? matchedBus;
+    String? matchedBusId;
+
+    if (ticket.bus.id.isNotEmpty) {
+      final busDoc = await _busesRef.doc(ticket.bus.id).get();
+      if (busDoc.exists && busDoc.data() != null) {
+        final bCode =
+            (busDoc.data()!['boardingCode'] as String? ?? '').trim().toUpperCase();
+        if (bCode.isNotEmpty && candidateCodes.contains(bCode)) {
+          matchedBus = busDoc.data();
+          matchedBusId = busDoc.id;
+        }
+      }
+    }
+
+    if (matchedBus == null) {
+      for (final c in candidateCodes) {
+        final q =
+            await _busesRef.where('boardingCode', isEqualTo: c).limit(1).get();
+        if (q.docs.isNotEmpty) {
+          matchedBus = q.docs.first.data();
+          matchedBusId = q.docs.first.id;
+          break;
+        }
+      }
+    }
+
+    if (matchedBus == null) {
+      throw Exception(
+        method == 'qr_scan'
+            ? 'Invalid or expired bus QR code. Ask the driver to start the trip.'
+            : 'Ticket or bus code "$normalized" not found.',
+      );
+    }
+
+    if (matchedBus['boardingCodeActive'] == false) {
+      throw Exception('This bus trip has already ended.');
+    }
+
+    // Verify bus matches the student's ticket
+    final scannedRoute = (matchedBus['route'] as String? ?? '').trim().toLowerCase();
+    final ticketRoute = ticket.bus.route.trim().toLowerCase();
+    final sameId = ticket.bus.id.isNotEmpty && matchedBusId == ticket.bus.id;
+    final sameRoute =
+        ticketRoute.isNotEmpty && scannedRoute.isNotEmpty && ticketRoute == scannedRoute;
+    if (!sameId && !sameRoute) {
+      throw Exception(
+        'This QR code is for "${matchedBus['route'] ?? 'another bus'}", not your booked bus.',
+      );
+    }
+
+    final ticketRef = _ticketsRef.doc(ticket.id);
+    await ticketRef.update({
+      'isUsed': true,
+      'status': 'Used',
+      'confirmedAt': FieldValue.serverTimestamp(),
+      'confirmedMethod': method,
+      'confirmedBoardingCode': matchedBus['boardingCode'],
+    });
+    final updated = await ticketRef.get();
+    return Ticket.fromDoc(updated);
   }
 
   /// Real-time stream of booked tickets for the signed-in student.
