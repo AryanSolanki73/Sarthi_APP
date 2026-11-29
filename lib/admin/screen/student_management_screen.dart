@@ -1,6 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import '../models/admin_role.dart';
+import '../widgets/admin_collapsible_sidebar.dart';
+
 const _green = Color(0xFF087F5B);
 const _mint = Color(0xFFE7F6EF);
 const _ink = Color(0xFF18231F);
@@ -11,7 +14,9 @@ const _pageBackground = Color(0xFFF5F7F6);
 enum _ProfileFilter { all, complete, incomplete }
 
 class StudentManagementScreen extends StatefulWidget {
-  const StudentManagementScreen({super.key});
+  const StudentManagementScreen({super.key, this.adminProfile});
+
+  final AdminProfile? adminProfile;
 
   @override
   State<StudentManagementScreen> createState() =>
@@ -177,8 +182,11 @@ class _StudentManagementScreenState extends State<StudentManagementScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _pageBackground,
+    return AdminPortalShell(
+      currentSection: AdminSidebarSection.students,
+      profile: widget.adminProfile,
+      child: Scaffold(
+        backgroundColor: _pageBackground,
       body: Column(
         children: [
           // Top bar matching Admin Dashboard TopBar
@@ -531,6 +539,7 @@ class _StudentManagementScreenState extends State<StudentManagementScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 }

@@ -22,11 +22,7 @@ const _pageBackground = Color(0xFFF5F7F6);
 
 /// Dedicated dashboard tailored specifically for EV Cart Administrators.
 class EvAdminDashboardScreen extends StatefulWidget {
-  const EvAdminDashboardScreen({
-    super.key,
-    this.adminProfile,
-    this.firestore,
-  });
+  const EvAdminDashboardScreen({super.key, this.adminProfile, this.firestore});
 
   final AdminProfile? adminProfile;
   final FirebaseFirestore? firestore;
@@ -72,7 +68,7 @@ class _EvAdminDashboardScreenState extends State<EvAdminDashboardScreen> {
   void _openBusSchedules() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => const BusScheduleScreen(),
+        builder: (_) => BusScheduleScreen(adminProfile: _profile),
       ),
     );
   }
@@ -80,7 +76,7 @@ class _EvAdminDashboardScreenState extends State<EvAdminDashboardScreen> {
   void _openBusFleet() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => const BusManagementScreen(),
+        builder: (_) => BusManagementScreen(adminProfile: _profile),
       ),
     );
   }
@@ -88,7 +84,7 @@ class _EvAdminDashboardScreenState extends State<EvAdminDashboardScreen> {
   void _openTickets() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => const TicketManagementScreen(),
+        builder: (_) => TicketManagementScreen(adminProfile: _profile),
       ),
     );
   }
@@ -96,15 +92,18 @@ class _EvAdminDashboardScreenState extends State<EvAdminDashboardScreen> {
   @override
   void initState() {
     super.initState();
-    _firestore = widget.firestore ??
+    _firestore =
+        widget.firestore ??
         (Firebase.apps.isNotEmpty ? FirebaseFirestore.instance : null);
-    _profile = widget.adminProfile ??
+    _profile =
+        widget.adminProfile ??
         AdminProfile(
           uid: Firebase.apps.isNotEmpty
               ? (FirebaseAuth.instance.currentUser?.uid ?? 'ev_admin')
               : 'ev_admin',
           email: Firebase.apps.isNotEmpty
-              ? (FirebaseAuth.instance.currentUser?.email ?? 'ev.admin@iitrpr.ac.in')
+              ? (FirebaseAuth.instance.currentUser?.email ??
+                    'ev.admin@iitrpr.ac.in')
               : 'ev.admin@iitrpr.ac.in',
           role: AdminRole.evAdmin,
           name: 'EV Cart Administrator',
@@ -122,30 +121,59 @@ class _EvAdminDashboardScreenState extends State<EvAdminDashboardScreen> {
     }
   }
 
+  Future<QuerySnapshot<Map<String, dynamic>>?> _safeGet(
+    Query<Map<String, dynamic>>? query,
+  ) async {
+    if (query == null) return null;
+    try {
+      return await query.get();
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<_EvMetricsData> _loadMetrics() async {
     final firestore = _firestore;
 
     final results = await Future.wait([
+      _safeGet(firestore?.collection('locations')),
+      _safeGet(firestore?.collection('users')),
       _safeCount(
-        firestore?.collection('rides').where(
-          'status',
-          whereIn: const ['pending', 'accepted', 'in_progress'],
-        ),
-      ),
-      _safeCount(firestore?.collection('locations')),
-      _safeCount(
-        firestore?.collection('rides').where('status', isEqualTo: 'completed'),
-      ),
-      _safeCount(
-        firestore?.collection('locations').where('driverOnline', isEqualTo: true),
+        firestore
+            ?.collection('rides')
+            .where(
+              'status',
+              whereIn: const ['pending', 'accepted', 'in_progress'],
+            ),
       ),
     ]);
 
+    final cartsSnap = results[0] as QuerySnapshot<Map<String, dynamic>>?;
+    final usersSnap = results[1] as QuerySnapshot<Map<String, dynamic>>?;
+    final activeRides = results[2] as int?;
+
+    final int? totalCarts = cartsSnap?.docs.length;
+    final int? unassignedCarts = cartsSnap?.docs.where((d) {
+      final driver = (d.data()['driverName'] ?? '').toString().trim();
+      return driver.isEmpty;
+    }).length;
+
+    final int? totalCartDrivers = usersSnap?.docs.where((d) {
+      final data = d.data();
+      final driverType = (data['driverType'] ?? '').toString().toLowerCase();
+      final serviceType = (data['serviceType'] ?? '').toString().toLowerCase();
+      final role = (data['role'] ?? '').toString().toLowerCase();
+      return driverType == 'cart' ||
+          driverType == 'ev' ||
+          serviceType == 'ev' ||
+          role == 'ev_driver';
+    }).length;
+
     return _EvMetricsData(
-      activeRides: results[0],
-      totalCarts: results[1],
-      completedRides: results[2],
-      onlineDrivers: results[3],
+      totalCarts: totalCarts,
+      unassignedCarts: unassignedCarts,
+      totalCartDrivers: totalCartDrivers,
+      activeRides: activeRides,
     );
   }
 
@@ -167,7 +195,7 @@ class _EvAdminDashboardScreenState extends State<EvAdminDashboardScreen> {
   void _openCartLocations() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => const CartLocationManagementScreen(),
+        builder: (_) => CartLocationManagementScreen(adminProfile: _profile),
       ),
     );
   }
@@ -175,7 +203,7 @@ class _EvAdminDashboardScreenState extends State<EvAdminDashboardScreen> {
   void _openRides() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => const RideManagementScreen(),
+        builder: (_) => RideManagementScreen(adminProfile: _profile),
       ),
     );
   }
@@ -183,7 +211,20 @@ class _EvAdminDashboardScreenState extends State<EvAdminDashboardScreen> {
   void _openStudents() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => const StudentManagementScreen(),
+        builder: (_) => StudentManagementScreen(adminProfile: _profile),
+      ),
+    );
+  }
+
+  void _openDrivers() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DriverManagementScreen(
+          adminProfile: _profile,
+          serviceTypeFilter: _profile.role == AdminRole.superAdmin
+              ? null
+              : 'ev',
+        ),
       ),
     );
   }
@@ -207,8 +248,12 @@ class _EvAdminDashboardScreenState extends State<EvAdminDashboardScreen> {
                     isDrawer: true,
                     onClose: () => Navigator.of(context).pop(),
                     onSignOut: _signOut,
-                    onOpenOverview: _openOverview,
-                    onOpenBusDashboard: _openBusAdminDashboard,
+                    onOpenOverview: _profile.role == AdminRole.superAdmin
+                        ? _openOverview
+                        : null,
+                    onOpenBusDashboard: _profile.role == AdminRole.superAdmin
+                        ? _openBusAdminDashboard
+                        : null,
                     onOpenEvDashboard: () {},
                     onOpenBusSchedules: _openBusSchedules,
                     onOpenBusFleet: _openBusFleet,
@@ -216,6 +261,7 @@ class _EvAdminDashboardScreenState extends State<EvAdminDashboardScreen> {
                     onOpenRides: _openRides,
                     onOpenTickets: _openTickets,
                     onOpenStudents: _openStudents,
+                    onOpenDrivers: _openDrivers,
                   ),
                 ),
           body: Row(
@@ -227,8 +273,12 @@ class _EvAdminDashboardScreenState extends State<EvAdminDashboardScreen> {
                   isCollapsed: _isSidebarCollapsed,
                   onToggleCollapse: _toggleSidebar,
                   onSignOut: _signOut,
-                  onOpenOverview: _openOverview,
-                  onOpenBusDashboard: _openBusAdminDashboard,
+                  onOpenOverview: _profile.role == AdminRole.superAdmin
+                      ? _openOverview
+                      : null,
+                  onOpenBusDashboard: _profile.role == AdminRole.superAdmin
+                      ? _openBusAdminDashboard
+                      : null,
                   onOpenEvDashboard: () {},
                   onOpenBusSchedules: _openBusSchedules,
                   onOpenBusFleet: _openBusFleet,
@@ -236,6 +286,7 @@ class _EvAdminDashboardScreenState extends State<EvAdminDashboardScreen> {
                   onOpenRides: _openRides,
                   onOpenTickets: _openTickets,
                   onOpenStudents: _openStudents,
+                  onOpenDrivers: _openDrivers,
                 ),
               Expanded(
                 child: Column(
@@ -267,6 +318,7 @@ class _EvAdminDashboardScreenState extends State<EvAdminDashboardScreen> {
                               onOpenCartLocations: _openCartLocations,
                               onOpenRides: _openRides,
                               onOpenStudents: _openStudents,
+                              onOpenDrivers: _openDrivers,
                             ),
                           ),
                         ),
@@ -285,16 +337,16 @@ class _EvAdminDashboardScreenState extends State<EvAdminDashboardScreen> {
 
 class _EvMetricsData {
   const _EvMetricsData({
-    required this.activeRides,
     required this.totalCarts,
-    required this.completedRides,
-    required this.onlineDrivers,
+    required this.unassignedCarts,
+    required this.totalCartDrivers,
+    required this.activeRides,
   });
 
-  final int? activeRides;
   final int? totalCarts;
-  final int? completedRides;
-  final int? onlineDrivers;
+  final int? unassignedCarts;
+  final int? totalCartDrivers;
+  final int? activeRides;
 }
 
 class _EvTopBar extends StatelessWidget {
@@ -332,57 +384,63 @@ class _EvTopBar extends StatelessWidget {
               onPressed: onOpenSidebar,
             ),
             const SizedBox(width: 4),
-          ] else if (onToggleSidebar != null) ...[
-            IconButton(
-              tooltip: isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar',
-              icon: Icon(
-                isSidebarCollapsed ? Icons.menu_rounded : Icons.menu_open_rounded,
-                color: _ink,
-              ),
-              onPressed: onToggleSidebar,
-            ),
-            const SizedBox(width: 4),
           ],
-          Flexible(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (MediaQuery.sizeOf(context).width >= 520)
-                    const Text('EV Workspace  /  ', style: TextStyle(color: _muted)),
-                  const Text(
-                    'Overview',
-                    style: TextStyle(color: _ink, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: _evMint,
-                      borderRadius: BorderRadius.circular(10),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (MediaQuery.sizeOf(context).width >= 520)
+                      const Text(
+                        'EV Workspace  /  ',
+                        style: TextStyle(color: _muted),
+                      ),
+                    const Text(
+                      'Overview',
+                      style: TextStyle(
+                        color: _ink,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.electric_car_rounded, color: _evTeal, size: 13),
-                        SizedBox(width: 4),
-                        Text(
-                          'EV Cart Admin',
-                          style: TextStyle(
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _evMint,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.electric_car_rounded,
                             color: _evTeal,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
+                            size: 13,
                           ),
-                        ),
-                      ],
+                          SizedBox(width: 4),
+                          Text(
+                            'EV Cart Admin',
+                            style: TextStyle(
+                              color: _evTeal,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
-          const Spacer(),
+          const SizedBox(width: 12),
           if (MediaQuery.sizeOf(context).width >= 620) ...[
             _EvAvatar(name: profile.name, email: profile.email, size: 34),
             const SizedBox(width: 9),
@@ -391,7 +449,11 @@ class _EvTopBar extends StatelessWidget {
               child: Text(
                 profile.email.isNotEmpty ? profile.email : profile.name,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: _ink, fontSize: 12, fontWeight: FontWeight.w600),
+                style: const TextStyle(
+                  color: _ink,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -415,6 +477,7 @@ class _EvDashboardContent extends StatelessWidget {
     required this.onOpenCartLocations,
     required this.onOpenRides,
     required this.onOpenStudents,
+    required this.onOpenDrivers,
   });
 
   final AdminProfile profile;
@@ -423,6 +486,7 @@ class _EvDashboardContent extends StatelessWidget {
   final VoidCallback onOpenCartLocations;
   final VoidCallback onOpenRides;
   final VoidCallback onOpenStudents;
+  final VoidCallback onOpenDrivers;
 
   @override
   Widget build(BuildContext context) {
@@ -478,14 +542,36 @@ class _EvDashboardContent extends StatelessWidget {
                 !snapshot.hasData) {
               return const SizedBox(
                 height: 130,
-                child: Center(
-                  child: CircularProgressIndicator(color: _evTeal),
-                ),
+                child: Center(child: CircularProgressIndicator(color: _evTeal)),
               );
             }
             final data = snapshot.data;
             return _EvMetricsGrid(
               items: [
+                _EvMetricItem(
+                  label: 'Total Carts in Campus',
+                  value: data?.totalCarts,
+                  hint: 'total campus EV carts',
+                  icon: Icons.electric_car_rounded,
+                  tint: _evMint,
+                  iconColor: _evTeal,
+                ),
+                _EvMetricItem(
+                  label: 'Unassigned Carts',
+                  value: data?.unassignedCarts,
+                  hint: 'carts awaiting pilot/shift',
+                  icon: Icons.car_repair_outlined,
+                  tint: const Color(0xFFEDF4FF),
+                  iconColor: const Color(0xFF3266BB),
+                ),
+                _EvMetricItem(
+                  label: 'Total Cart Drivers',
+                  value: data?.totalCartDrivers,
+                  hint: 'cart drivers available',
+                  icon: Icons.badge_outlined,
+                  tint: const Color(0xFFF2EDFF),
+                  iconColor: const Color(0xFF7C57BD),
+                ),
                 _EvMetricItem(
                   label: 'Active Ride Requests',
                   value: data?.activeRides,
@@ -493,30 +579,6 @@ class _EvDashboardContent extends StatelessWidget {
                   icon: Icons.route_rounded,
                   tint: const Color(0xFFFFF5DF),
                   iconColor: const Color(0xFFA96508),
-                ),
-                _EvMetricItem(
-                  label: 'EV Carts Tracked',
-                  value: data?.totalCarts,
-                  hint: 'cart location records',
-                  icon: Icons.electric_car_rounded,
-                  tint: _evMint,
-                  iconColor: _evTeal,
-                ),
-                _EvMetricItem(
-                  label: 'Completed Rides',
-                  value: data?.completedRides,
-                  hint: 'fulfilled student trips',
-                  icon: Icons.check_circle_outline_rounded,
-                  tint: const Color(0xFFE8F5E9),
-                  iconColor: const Color(0xFF1D6F42),
-                ),
-                _EvMetricItem(
-                  label: 'Online Carts on Duty',
-                  value: data?.onlineDrivers,
-                  hint: 'active drivers available',
-                  icon: Icons.bolt_rounded,
-                  tint: const Color(0xFFF2EDFF),
-                  iconColor: const Color(0xFF7C57BD),
                 ),
               ],
             );
@@ -532,6 +594,7 @@ class _EvDashboardContent extends StatelessWidget {
           onOpenCartLocations: onOpenCartLocations,
           onOpenRides: onOpenRides,
           onOpenStudents: onOpenStudents,
+          onOpenDrivers: onOpenDrivers,
         ),
       ],
     );
@@ -568,8 +631,8 @@ class _EvMetricsGrid extends StatelessWidget {
         final columns = constraints.maxWidth >= 1050
             ? 4
             : constraints.maxWidth >= 560
-                ? 2
-                : 1;
+            ? 2
+            : 1;
         const gap = 13.0;
         final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
 
@@ -617,7 +680,11 @@ class _EvMetricsGrid extends StatelessWidget {
                                 color: item.tint,
                                 borderRadius: BorderRadius.circular(11),
                               ),
-                              child: Icon(item.icon, color: item.iconColor, size: 18),
+                              child: Icon(
+                                item.icon,
+                                color: item.iconColor,
+                                size: 18,
+                              ),
                             ),
                           ],
                         ),
@@ -633,7 +700,9 @@ class _EvMetricsGrid extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          item.value == null ? 'Could not load count' : item.hint,
+                          item.value == null
+                              ? 'Could not load count'
+                              : item.hint,
                           style: const TextStyle(color: _muted, fontSize: 10),
                         ),
                       ],
@@ -666,11 +735,7 @@ class _EvOperationsPanels extends StatelessWidget {
 
         if (constraints.maxWidth < 880) {
           return Column(
-            children: [
-              ridesPanel,
-              const SizedBox(height: 14),
-              cartsPanel,
-            ],
+            children: [ridesPanel, const SizedBox(height: 14), cartsPanel],
           );
         }
 
@@ -779,7 +844,10 @@ class _RecentRidesPanel extends StatelessWidget {
                 return const SizedBox(
                   height: 120,
                   child: Center(
-                    child: CircularProgressIndicator(color: _evTeal, strokeWidth: 2),
+                    child: CircularProgressIndicator(
+                      color: _evTeal,
+                      strokeWidth: 2,
+                    ),
                   ),
                 );
               }
@@ -799,7 +867,8 @@ class _RecentRidesPanel extends StatelessWidget {
               return Column(
                 children: docs.map((doc) {
                   final data = doc.data();
-                  final user = data['userName']?.toString() ??
+                  final user =
+                      data['userName']?.toString() ??
                       data['userEmail']?.toString() ??
                       'Student';
                   final pickup = data['pickup']?.toString() ?? 'Pickup';
@@ -882,11 +951,7 @@ class _RideStatusChip extends StatelessWidget {
       ),
       child: Text(
         status.toUpperCase(),
-        style: TextStyle(
-          color: fg,
-          fontSize: 9,
-          fontWeight: FontWeight.w800,
-        ),
+        style: TextStyle(color: fg, fontSize: 9, fontWeight: FontWeight.w800),
       ),
     );
   }
@@ -983,7 +1048,10 @@ class _CartFleetPanel extends StatelessWidget {
                 return const SizedBox(
                   height: 120,
                   child: Center(
-                    child: CircularProgressIndicator(color: _evTeal, strokeWidth: 2),
+                    child: CircularProgressIndicator(
+                      color: _evTeal,
+                      strokeWidth: 2,
+                    ),
                   ),
                 );
               }
@@ -1004,7 +1072,8 @@ class _CartFleetPanel extends StatelessWidget {
                 children: docs.map((doc) {
                   final data = doc.data();
                   final name = data['name']?.toString() ?? doc.id;
-                  final battery = (data['batteryLevel'] as num?)?.toInt() ?? 100;
+                  final battery =
+                      (data['batteryLevel'] as num?)?.toInt() ?? 100;
                   final isOnline = data['driverOnline'] == true;
 
                   return ListTile(
@@ -1040,11 +1109,13 @@ class _CartFleetPanel extends StatelessWidget {
                       battery > 50
                           ? Icons.battery_full_rounded
                           : (battery > 20
-                              ? Icons.battery_5_bar_rounded
-                              : Icons.battery_alert_rounded),
+                                ? Icons.battery_5_bar_rounded
+                                : Icons.battery_alert_rounded),
                       color: battery > 50
                           ? _evTeal
-                          : (battery > 20 ? const Color(0xFFA96508) : const Color(0xFFC62828)),
+                          : (battery > 20
+                                ? const Color(0xFFA96508)
+                                : const Color(0xFFC62828)),
                       size: 20,
                     ),
                   );
@@ -1063,24 +1134,35 @@ class _EvManagementSection extends StatelessWidget {
     required this.onOpenCartLocations,
     required this.onOpenRides,
     required this.onOpenStudents,
+    required this.onOpenDrivers,
   });
 
   final VoidCallback onOpenCartLocations;
   final VoidCallback onOpenRides;
   final VoidCallback onOpenStudents;
+  final VoidCallback onOpenDrivers;
 
   @override
   Widget build(BuildContext context) {
     final items = [
       _EvManagementCardData(
         title: 'EV Cart Locations & Fleet',
-        subtitle: 'View real-time cart GPS coordinates, status, and battery levels',
+        subtitle:
+            'View real-time cart GPS coordinates, status, and battery levels',
         icon: Icons.electric_car_rounded,
         onTap: onOpenCartLocations,
       ),
       _EvManagementCardData(
+        title: 'EV Cart Drivers & Shifts',
+        subtitle:
+            'Create cart pilot email/password accounts and manage cart shifts',
+        icon: Icons.badge_outlined,
+        onTap: onOpenDrivers,
+      ),
+      _EvManagementCardData(
         title: 'Rides & Bookings Dispatch',
-        subtitle: 'Manage student ride requests, assign carts, and view history',
+        subtitle:
+            'Manage student ride requests, assign carts, and view history',
         icon: Icons.route_rounded,
         onTap: onOpenRides,
       ),
@@ -1111,9 +1193,12 @@ class _EvManagementSection extends StatelessWidget {
         const SizedBox(height: 13),
         LayoutBuilder(
           builder: (context, constraints) {
-            final columns = constraints.maxWidth >= 950 ? 3 : (constraints.maxWidth >= 600 ? 2 : 1);
+            final columns = constraints.maxWidth >= 950
+                ? 3
+                : (constraints.maxWidth >= 600 ? 2 : 1);
             const gap = 12.0;
-            final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+            final width =
+                (constraints.maxWidth - gap * (columns - 1)) / columns;
 
             return Wrap(
               spacing: gap,
@@ -1152,7 +1237,8 @@ class _EvManagementSection extends StatelessWidget {
                                 const SizedBox(width: 14),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         item.title,
@@ -1228,10 +1314,7 @@ class _EvAvatar extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: const BoxDecoration(
-        color: _evMint,
-        shape: BoxShape.circle,
-      ),
+      decoration: const BoxDecoration(color: _evMint, shape: BoxShape.circle),
       child: Text(
         letter,
         style: const TextStyle(
