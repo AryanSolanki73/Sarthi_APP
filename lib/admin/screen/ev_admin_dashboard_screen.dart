@@ -588,6 +588,7 @@ class _EvDashboardContent extends StatelessWidget {
         _EvOperationsPanels(
           onOpenRides: onOpenRides,
           onOpenCartLocations: onOpenCartLocations,
+          onRefresh: onRefresh,
         ),
         const SizedBox(height: 24),
         _EvManagementSection(
@@ -721,17 +722,22 @@ class _EvOperationsPanels extends StatelessWidget {
   const _EvOperationsPanels({
     required this.onOpenRides,
     required this.onOpenCartLocations,
+    required this.onRefresh,
   });
 
   final VoidCallback onOpenRides;
   final VoidCallback onOpenCartLocations;
+  final VoidCallback onRefresh;
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final ridesPanel = _RecentRidesPanel(onViewAll: onOpenRides);
-        final cartsPanel = _CartFleetPanel(onViewAll: onOpenCartLocations);
+        final cartsPanel = _CartFleetPanel(
+          onViewAll: onOpenCartLocations,
+          onRefresh: onRefresh,
+        );
 
         if (constraints.maxWidth < 880) {
           return Column(
@@ -958,9 +964,13 @@ class _RideStatusChip extends StatelessWidget {
 }
 
 class _CartFleetPanel extends StatelessWidget {
-  const _CartFleetPanel({required this.onViewAll});
+  const _CartFleetPanel({
+    required this.onViewAll,
+    required this.onRefresh,
+  });
 
   final VoidCallback onViewAll;
+  final VoidCallback onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -1075,6 +1085,11 @@ class _CartFleetPanel extends StatelessWidget {
                   final battery =
                       (data['batteryLevel'] as num?)?.toInt() ?? 100;
                   final isOnline = data['driverOnline'] == true;
+                  final driverName = (data['driverName'] ?? '').toString().trim();
+                  final driverShift = (data['driverShift'] ?? '').toString().trim();
+                  final driverLabel = driverName.isNotEmpty
+                      ? driverName
+                      : 'Unassigned';
 
                   return ListTile(
                     dense: true,
@@ -1102,21 +1117,40 @@ class _CartFleetPanel extends StatelessWidget {
                       ),
                     ),
                     subtitle: Text(
-                      'Battery: $battery% · ${isOnline ? 'Driver online' : 'Offline'}',
+                      'Battery: $battery% · Driver: $driverLabel',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: _muted, fontSize: 10),
                     ),
-                    trailing: Icon(
-                      battery > 50
-                          ? Icons.battery_full_rounded
-                          : (battery > 20
-                                ? Icons.battery_5_bar_rounded
-                                : Icons.battery_alert_rounded),
-                      color: battery > 50
-                          ? _evTeal
-                          : (battery > 20
-                                ? const Color(0xFFA96508)
-                                : const Color(0xFFC62828)),
-                      size: 20,
+                    trailing: OutlinedButton(
+                      onPressed: () {
+                        showDialog<void>(
+                          context: context,
+                          builder: (_) => AssignCartDriverShiftDialog(
+                            docId: doc.id,
+                            cartName: name,
+                            currentDriver: driverName.isNotEmpty ? driverName : null,
+                            currentShift: driverShift.isNotEmpty ? driverShift : null,
+                            onSaved: onRefresh,
+                          ),
+                        );
+                      },
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        foregroundColor: _evTeal,
+                        side: const BorderSide(color: _evTeal),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                      ),
+                      child: const Text(
+                        'Assign',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
                   );
                 }).toList(),
