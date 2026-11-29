@@ -522,14 +522,17 @@ class _BusLiveTrackingContent extends StatelessWidget {
       );
     }
 
-    final isTripActive = !bus.isCompleted && bus.isTripStarted();
-    final activeIndex = bus.currentStopIndex.clamp(0, stops.length - 1);
+    final showProgress = bus.shouldShowRouteProgress();
+    final isStarted = bus.isTripStarted();
+    final activeIndex = bus.isCompleted
+        ? stops.length - 1
+        : bus.currentStopIndex.clamp(0, stops.length - 1);
     final progress = bus.stopProgress.clamp(0.0, 1.0);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (!isTripActive)
+        if (!showProgress)
           Container(
             width: double.infinity,
             margin: const EdgeInsets.only(bottom: 10),
@@ -541,8 +544,8 @@ class _BusLiveTrackingContent extends StatelessWidget {
             ),
             child: Text(
               bus.isCompleted
-                  ? 'Trip finished — live progress is hidden.'
-                  : 'Route has not started yet — live progress will appear once the trip starts.',
+                  ? 'Trip completed — route progress is no longer active.'
+                  : 'Route has not started yet — live progress appears 30 mins before departure.',
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
@@ -555,12 +558,20 @@ class _BusLiveTrackingContent extends StatelessWidget {
             stops[i],
             isFirst: i == 0,
             isLast: i == stops.length - 1,
-            isCompletedSegment: isTripActive && i < activeIndex,
+            isCompletedSegment: showProgress && i < activeIndex,
             isActiveSegment:
-                isTripActive && i == activeIndex && i < stops.length - 1,
+                showProgress &&
+                !bus.isCompleted &&
+                i == activeIndex &&
+                i < stops.length - 1,
             segmentProgress:
-                (isTripActive && i == activeIndex) ? progress : 0.0,
-            isBusHere: isTripActive && i == activeIndex,
+                (showProgress && !bus.isCompleted && i == activeIndex)
+                    ? progress
+                    : 0.0,
+            isBusHere:
+                showProgress &&
+                (isStarted || bus.isCompleted) &&
+                i == activeIndex,
             nextStopName:
                 i + 1 < stops.length ? stops[i + 1].name : null,
           ),
