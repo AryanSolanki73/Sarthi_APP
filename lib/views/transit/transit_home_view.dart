@@ -6,6 +6,7 @@ import 'package:sarthi_app/models/bus.dart';
 import 'package:sarthi_app/models/ride_request.dart';
 import 'package:sarthi_app/models/ticket.dart';
 import 'package:sarthi_app/services/transit_service.dart';
+import 'package:sarthi_app/services/user_notification_service.dart';
 import 'package:sarthi_app/views/profile_page.dart';
 import 'package:sarthi_app/views/transit/bus_live_tracking_sheet.dart';
 import 'package:sarthi_app/views/transit/bus_qr_scanner_view.dart';
@@ -24,6 +25,7 @@ class _TransitHomeViewState extends State<TransitHomeView> {
   bool _isRequesting = false;
   final Set<String> _dismissedNoticeRideIds = {};
   final Set<String> _notifiedDestinationTicketIds = {};
+  final Set<String> _notifiedCompletedRideIds = {};
 
   /// Dynamic campus stops derived directly from CampusMapView.campusLocations
   List<String> get _campusStops => CampusMapView.stopNames;
@@ -43,12 +45,30 @@ class _TransitHomeViewState extends State<TransitHomeView> {
     }
     _controller.addListener(_refresh);
     _controller.load();
+    UserNotificationService.initialize();
   }
 
   void _refresh() {
     if (!mounted) return;
     setState(() {});
     _checkBusDestinationReached();
+    _checkEvCartDestinationReached();
+  }
+
+  void _checkEvCartDestinationReached() {
+    for (final ride in _controller.rides) {
+      if (ride.status == 'completed' &&
+          !_notifiedCompletedRideIds.contains(ride.id) &&
+          DateTime.now().difference(ride.createdAt).inMinutes < 180) {
+        _notifiedCompletedRideIds.add(ride.id);
+        HapticFeedback.heavyImpact();
+        UserNotificationService.showDestinationReachedNotification(
+          id: ride.id.hashCode,
+          title: 'Destination Reached!',
+          body: 'You arrived at ${ride.drop}. Thank you for riding with Sarthi!',
+        );
+      }
+    }
   }
 
   void _checkBusDestinationReached() {
@@ -88,6 +108,12 @@ class _TransitHomeViewState extends State<TransitHomeView> {
       if (reached) {
         _notifiedDestinationTicketIds.add(ticket.id);
         HapticFeedback.heavyImpact();
+        UserNotificationService.showDestinationReachedNotification(
+          id: ticket.id.hashCode,
+          title: 'Destination Reached!',
+          body:
+              'Your bus (${matchedBus.route}) has reached your destination: ${ticket.destination}.',
+        );
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
           showDialog<void>(
