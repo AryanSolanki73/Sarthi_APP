@@ -80,7 +80,7 @@ class BusLiveTrackingSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (Firebase.apps.isEmpty || bus.id.isEmpty) {
-      return _buildSheet(context, bus);
+      return _BusLiveTrackingContent(bus: bus, onBookSeat: onBookSeat);
     }
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       stream: FirebaseFirestore.instance
@@ -92,12 +92,20 @@ class BusLiveTrackingSheet extends StatelessWidget {
         final liveBus = (doc != null && doc.exists && doc.data() != null)
             ? Bus.fromDoc(doc)
             : bus;
-        return _buildSheet(context, liveBus);
+        return _BusLiveTrackingContent(bus: liveBus, onBookSeat: onBookSeat);
       },
     );
   }
+}
 
-  Widget _buildSheet(BuildContext context, Bus bus) {
+class _BusLiveTrackingContent extends StatelessWidget {
+  const _BusLiveTrackingContent({required this.bus, this.onBookSeat});
+
+  final Bus bus;
+  final VoidCallback? onBookSeat;
+
+  @override
+  Widget build(BuildContext context) {
     final stops = bus.routeStops;
     final int onboarded = bus.onboardedPassengers;
     final int capacity = bus.totalSeats;
@@ -514,21 +522,45 @@ class BusLiveTrackingSheet extends StatelessWidget {
       );
     }
 
-    final isStarted = bus.isTripStarted() || bus.stopProgress > 0;
+    final isTripActive = !bus.isCompleted && bus.isTripStarted();
     final activeIndex = bus.currentStopIndex.clamp(0, stops.length - 1);
     final progress = bus.stopProgress.clamp(0.0, 1.0);
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (!isTripActive)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Text(
+              bus.isCompleted
+                  ? 'Trip finished — live progress is hidden.'
+                  : 'Route has not started yet — live progress will appear once the trip starts.',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFF64748B),
+              ),
+            ),
+          ),
         for (int i = 0; i < stops.length; i++) ...[
           _buildStopRow(
             stops[i],
             isFirst: i == 0,
             isLast: i == stops.length - 1,
-            isCompletedSegment: i < activeIndex,
-            isActiveSegment: i == activeIndex && i < stops.length - 1,
-            segmentProgress: i == activeIndex ? progress : 0.0,
-            isBusHere: isStarted && i == activeIndex,
+            isCompletedSegment: isTripActive && i < activeIndex,
+            isActiveSegment:
+                isTripActive && i == activeIndex && i < stops.length - 1,
+            segmentProgress:
+                (isTripActive && i == activeIndex) ? progress : 0.0,
+            isBusHere: isTripActive && i == activeIndex,
             nextStopName:
                 i + 1 < stops.length ? stops[i + 1].name : null,
           ),
