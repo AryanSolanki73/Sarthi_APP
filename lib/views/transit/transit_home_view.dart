@@ -72,9 +72,9 @@ class _TransitHomeViewState extends State<TransitHomeView> {
   }
 
   void _checkBusDestinationReached() {
-    final boardedTickets =
-        _controller.tickets.where((t) => t.isConfirmed && !t.isCancelled);
-    for (final ticket in boardedTickets) {
+    final activeOrBoardedTickets =
+        _controller.tickets.where((t) => !t.isCancelled);
+    for (final ticket in activeOrBoardedTickets) {
       if (_notifiedDestinationTicketIds.contains(ticket.id)) continue;
       final dest = ticket.destination.trim().toLowerCase();
       if (dest.isEmpty) continue;
