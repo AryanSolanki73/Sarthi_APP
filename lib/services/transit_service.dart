@@ -19,6 +19,13 @@ abstract class TransitService {
     String? purposeDetails,
   });
   Future<void> cancelRideRequest(String requestId);
+  Future<void> updateUserRideLocation(
+    String requestId, {
+    required bool sharing,
+    double? lat,
+    double? lng,
+    bool clearRequest = false,
+  });
   Future<Ticket> bookBus(
     Bus bus, {
     required String pickup,
@@ -152,9 +159,32 @@ class FirebaseTransitService implements TransitService {
   Future<void> cancelRideRequest(String requestId) async {
     await _ridesRef.doc(requestId).update({
       'status': 'cancelled',
+      'locationSharingEnabled': false,
+      'locationRequested': false,
       'cancelledAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
+  }
+
+  /// Updates live user GPS sharing state and coordinates on a ride request.
+  @override
+  Future<void> updateUserRideLocation(
+    String requestId, {
+    required bool sharing,
+    double? lat,
+    double? lng,
+    bool clearRequest = false,
+  }) async {
+    final data = <String, dynamic>{
+      'locationSharingEnabled': sharing,
+      if (clearRequest) 'locationRequested': false,
+      if (lat != null) 'userLat': double.parse(lat.toStringAsFixed(6)),
+      if (lng != null) 'userLng': double.parse(lng.toStringAsFixed(6)),
+      if (lat != null && lng != null)
+        'userLocationUpdatedAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+    await _ridesRef.doc(requestId).update(data);
   }
 
   /// Books a seat on a city bus, cancelling any previous unconfirmed ticket

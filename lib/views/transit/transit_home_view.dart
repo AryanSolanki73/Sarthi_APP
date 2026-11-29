@@ -26,6 +26,7 @@ class _TransitHomeViewState extends State<TransitHomeView> {
   final Set<String> _dismissedNoticeRideIds = {};
   final Set<String> _notifiedDestinationTicketIds = {};
   final Set<String> _notifiedCompletedRideIds = {};
+  final Set<String> _notifiedLocationRequestKeys = {};
 
   /// Dynamic campus stops derived directly from CampusMapView.campusLocations
   List<String> get _campusStops => CampusMapView.stopNames;
@@ -53,6 +54,25 @@ class _TransitHomeViewState extends State<TransitHomeView> {
     setState(() {});
     _checkBusDestinationReached();
     _checkEvCartDestinationReached();
+    _checkDriverLocationRequest();
+  }
+
+  void _checkDriverLocationRequest() {
+    final ride = _controller.activeRide;
+    if (ride == null || !ride.locationRequested || ride.locationSharingEnabled) {
+      return;
+    }
+    final key =
+        '${ride.id}_${ride.locationRequestedAt?.millisecondsSinceEpoch ?? 0}';
+    if (_notifiedLocationRequestKeys.contains(key)) return;
+    _notifiedLocationRequestKeys.add(key);
+    HapticFeedback.heavyImpact();
+    UserNotificationService.showDestinationReachedNotification(
+      id: ride.id.hashCode ^ 0x4C4F43,
+      title: 'Driver Requested Your Location',
+      body:
+          '${ride.assignedCartName ?? 'Your EV Cart'} is asking for your live location to find you.',
+    );
   }
 
   void _checkEvCartDestinationReached() {
@@ -677,6 +697,142 @@ class _TransitHomeViewState extends State<TransitHomeView> {
           ),
         ),
         const SizedBox(height: 10),
+        // ── Live Location Request / Sharing Controls ──────────────
+        if (ride.locationRequested && !ride.locationSharingEnabled) ...[
+          Container(
+            padding: const EdgeInsets.all(10),
+            margin: const EdgeInsets.only(bottom: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEFF6FF),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFBFDBFE)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: const [
+                    Icon(
+                      Icons.my_location_rounded,
+                      size: 16,
+                      color: Color(0xFF1D4ED8),
+                    ),
+                    SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Driver requested your live location',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF1E3A8A),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () =>
+                            _controller.declineLocationRequest(ride.id),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF475569),
+                          side: const BorderSide(color: Color(0xFFCBD5E1)),
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        child: const Text(
+                          'Decline',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () =>
+                            _controller.startSharingRideLocation(ride.id),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF2563EB),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        child: const Text(
+                          'Share Live GPS',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: () async {
+              if (ride.locationSharingEnabled) {
+                await _controller.stopSharingRideLocation(ride.id);
+              } else {
+                await _controller.startSharingRideLocation(ride.id);
+              }
+            },
+            icon: Icon(
+              ride.locationSharingEnabled
+                  ? Icons.location_off_rounded
+                  : Icons.my_location_rounded,
+              size: 15,
+              color: ride.locationSharingEnabled
+                  ? const Color(0xFF047857)
+                  : const Color(0xFF2563EB),
+            ),
+            label: Text(
+              ride.locationSharingEnabled
+                  ? 'Sharing Live Location (Tap to Stop)'
+                  : 'Share My Live Location',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: ride.locationSharingEnabled
+                    ? const Color(0xFF047857)
+                    : const Color(0xFF2563EB),
+              ),
+            ),
+            style: OutlinedButton.styleFrom(
+              backgroundColor: ride.locationSharingEnabled
+                  ? const Color(0xFFECFDF5)
+                  : const Color(0xFFEFF6FF),
+              side: BorderSide(
+                color: ride.locationSharingEnabled
+                    ? const Color(0xFFA7F3D0)
+                    : const Color(0xFFBFDBFE),
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              padding: const EdgeInsets.symmetric(vertical: 9),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
         // ── Cancel button ──────────────────────────────────────────
         SizedBox(
           width: double.infinity,
