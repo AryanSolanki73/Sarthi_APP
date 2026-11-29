@@ -159,7 +159,8 @@ class FirebaseTransitService implements TransitService {
     required String pickup,
     required String destination,
   }) async {
-<<<<<<< HEAD
+    final uid = _currentUserId;
+
     // 1. Locate the bus document in Firestore
     DocumentReference<Map<String, dynamic>> busDocRef = _busesRef.doc(bus.id);
     DocumentSnapshot<Map<String, dynamic>> busSnapshot = await busDocRef.get();
@@ -218,10 +219,6 @@ class FirebaseTransitService implements TransitService {
     }
 
     final targetRef = busDocRef;
-=======
-    final uid = _currentUserId;
-    final busDocRef = _busesRef.doc(bus.id);
->>>>>>> Kunal_branch
     final now = DateTime.now();
     final ticketId = 'TKT-${now.millisecondsSinceEpoch.toString().substring(7)}';
     final ticketDocRef = _ticketsRef.doc(ticketId);
@@ -244,9 +241,6 @@ class FirebaseTransitService implements TransitService {
         throw Exception('Selected bus route does not exist.');
       }
 
-<<<<<<< HEAD
-      final available = (snap.data()?['availableSeats'] as num?)?.toInt() ?? 0;
-=======
       // Read distinct previous buses before performing any writes
       final Map<String, DocumentSnapshot<Map<String, dynamic>>> prevBusSnaps = {};
       for (final prevDoc in previousActiveDocs) {
@@ -256,7 +250,7 @@ class FirebaseTransitService implements TransitService {
             (prevData['busId'] as String? ?? prevBusData['id'] as String? ?? '')
                 .trim();
         if (prevBusId.isNotEmpty &&
-            prevBusId != bus.id &&
+            prevBusId != targetRef.id &&
             !prevBusSnaps.containsKey(prevBusId)) {
           prevBusSnaps[prevBusId] = await transaction.get(_busesRef.doc(prevBusId));
         }
@@ -271,7 +265,7 @@ class FirebaseTransitService implements TransitService {
         final prevBusId =
             (prevData['busId'] as String? ?? prevBusData['id'] as String? ?? '')
                 .trim();
-        if (prevBusId == bus.id) {
+        if (prevBusId == targetRef.id) {
           sameBusFreed++;
         } else if (prevBusId.isNotEmpty) {
           otherBusFreed[prevBusId] = (otherBusFreed[prevBusId] ?? 0) + 1;
@@ -279,17 +273,12 @@ class FirebaseTransitService implements TransitService {
       }
 
       final available =
-          ((busSnapshot.data()?['availableSeats'] as num?)?.toInt() ?? 0) +
+          ((snap.data()?['availableSeats'] as num?)?.toInt() ?? 0) +
               sameBusFreed;
->>>>>>> Kunal_branch
       if (available <= 0) {
         throw Exception('Sorry, no seats remaining on this bus.');
       }
 
-<<<<<<< HEAD
-      // Decrement seats
-      transaction.update(targetRef, {'availableSeats': available - 1});
-=======
       // Cancel all previous unconfirmed tickets for this user
       for (final prevDoc in previousActiveDocs) {
         transaction.update(prevDoc.reference, {
@@ -315,8 +304,7 @@ class FirebaseTransitService implements TransitService {
       }
 
       // Decrement seat for the newly booked ticket
-      transaction.update(busDocRef, {'availableSeats': available - 1});
->>>>>>> Kunal_branch
+      transaction.update(targetRef, {'availableSeats': available - 1});
 
       final updatedBus = Bus(
         id: targetRef.id,

@@ -955,16 +955,10 @@ class _TransitHomeViewState extends State<TransitHomeView> {
   }
 
   Widget _busList() {
-<<<<<<< HEAD
-    final activeTickets = _controller.tickets
-        .where((t) => !t.isConfirmed)
-        .toList();
-=======
     final activeTickets =
         _controller.tickets.where((t) => t.isActive).toList();
     final nonCancelledTickets =
         _controller.tickets.where((t) => !t.isCancelled).toList();
->>>>>>> Kunal_branch
     final latestActiveTicket = activeTickets.isNotEmpty
         ? activeTickets.first
         : (nonCancelledTickets.isNotEmpty ? nonCancelledTickets.first : null);
@@ -1837,14 +1831,6 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                     ),
                   ],
                 ),
-<<<<<<< HEAD
-                const SizedBox(width: 8),
-                Text(
-                  ticket.isConfirmed ? 'Ticket Boarded' : 'Ticket Confirmed',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-=======
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
@@ -1862,7 +1848,6 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                           ? const Color(0xFF1D4ED8)
                           : const Color(0xFF15803D),
                     ),
->>>>>>> Kunal_branch
                   ),
                 ),
               ],
@@ -1872,22 +1857,6 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-<<<<<<< HEAD
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.circle,
-                        color: AppColors.emerald,
-                        size: 8,
-                      ),
-                      const SizedBox(width: 6),
-                      const Text(
-                        'Pickup: ',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-=======
                   Text(
                     ticket.bus.route,
                     textAlign: TextAlign.center,
@@ -1963,7 +1932,6 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                         fontWeight: FontWeight.bold,
                         letterSpacing: 1.2,
                         color: AppColors.emerald,
->>>>>>> Kunal_branch
                       ),
                     ),
                   ),
@@ -2032,57 +2000,6 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                         ),
                       ),
                     ],
-<<<<<<< HEAD
-                  ),
-                  const Divider(height: 10),
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.location_on,
-                        color: Colors.redAccent,
-                        size: 10,
-                      ),
-                      const SizedBox(width: 6),
-                      const Text(
-                        'Drop: ',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Expanded(
-                        child: Text(
-                          ticket.destination,
-                          style: const TextStyle(fontSize: 12),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            // Live scannable QR Code
-            QrCodeWidget(data: ticket.id, size: 190, showCenterBadge: true),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              decoration: BoxDecoration(
-                color: AppColors.emerald.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: AppColors.emerald.withValues(alpha: 0.3),
-                ),
-              ),
-              child: Text(
-                ticket.id,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.2,
-                  color: AppColors.emerald,
-=======
                   ],
                 ],
               ),
@@ -2096,7 +2013,6 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                     color: AppColors.emerald,
                     fontWeight: FontWeight.bold,
                   ),
->>>>>>> Kunal_branch
                 ),
               ),
             ],
@@ -2236,21 +2152,11 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                                                   style: TextStyle(
                                                     fontSize: 9,
                                                     fontWeight: FontWeight.bold,
-<<<<<<< HEAD
-                                                    color: ticket.isConfirmed
-                                                        ? const Color(
-                                                            0xFF1D4ED8,
-                                                          )
-                                                        : const Color(
-                                                            0xFF15803D,
-                                                          ),
-=======
                                                     color: ticket.isCancelled
                                                         ? const Color(0xFFDC2626)
                                                         : (ticket.isConfirmed
                                                               ? const Color(0xFF1D4ED8)
                                                               : const Color(0xFF15803D)),
->>>>>>> Kunal_branch
                                                   ),
                                                 ),
                                               ),
