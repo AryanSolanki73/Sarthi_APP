@@ -1,9 +1,14 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import '../auth/admin_auth_service.dart';
+import '../models/admin_role.dart';
+import 'admin_login_screen.dart';
+import 'bus_admin_dashboard_screen.dart';
 import 'bus_schedule_screen.dart';
+import 'ev_admin_dashboard_screen.dart';
 import 'student_management_screen.dart';
 import 'transit_management_screens.dart';
 
@@ -15,26 +20,53 @@ const _line = Color(0xFFE7ECE9);
 const _pageBackground = Color(0xFFF5F7F6);
 
 class AdminDashboardScreen extends StatefulWidget {
-  const AdminDashboardScreen({super.key});
+  const AdminDashboardScreen({
+    super.key,
+    this.adminProfile,
+    this.firestore,
+  });
+
+  final AdminProfile? adminProfile;
+  final FirebaseFirestore? firestore;
 
   @override
   State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
 }
 
 class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
-  final _firestore = FirebaseFirestore.instance;
+  late final FirebaseFirestore? _firestore;
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   late Future<_DashboardMetrics> _metrics;
+  late final AdminProfile _profile;
 
-  String get _adminEmail => FirebaseAuth.instance.currentUser?.email ?? 'Admin';
+  String get _adminEmail =>
+      _profile.email.isNotEmpty
+          ? _profile.email
+          : (Firebase.apps.isNotEmpty
+              ? (FirebaseAuth.instance.currentUser?.email ?? 'Admin')
+              : 'Admin');
 
   @override
   void initState() {
     super.initState();
+    _firestore = widget.firestore ??
+        (Firebase.apps.isNotEmpty ? FirebaseFirestore.instance : null);
+    _profile = widget.adminProfile ??
+        AdminProfile(
+          uid: Firebase.apps.isNotEmpty
+              ? (FirebaseAuth.instance.currentUser?.uid ?? 'admin')
+              : 'admin',
+          email: Firebase.apps.isNotEmpty
+              ? (FirebaseAuth.instance.currentUser?.email ?? 'admin@iitrpr.ac.in')
+              : 'admin@iitrpr.ac.in',
+          role: AdminRole.superAdmin,
+          name: 'System Admin',
+        );
     _metrics = _loadMetrics();
   }
 
-  Future<int?> _safeCount(Query<Map<String, dynamic>> query) async {
+  Future<int?> _safeCount(Query<Map<String, dynamic>>? query) async {
+    if (query == null) return null;
     try {
       final result = await query.count().get();
       return result.count;
@@ -44,22 +76,23 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   Future<_DashboardMetrics> _loadMetrics() async {
+    final firestore = _firestore;
     final counts = await Future.wait<int?>([
       _safeCount(
-        _firestore.collection('users').where('role', isEqualTo: 'student'),
+        firestore?.collection('users').where('role', isEqualTo: 'student'),
       ),
       _safeCount(
-        _firestore.collection('buses').where('isActive', isEqualTo: true),
+        firestore?.collection('buses').where('isActive', isEqualTo: true),
       ),
       _safeCount(
-        _firestore
-            .collection('rides')
+        firestore
+            ?.collection('rides')
             .where(
               'status',
               whereIn: const ['pending', 'accepted', 'in_progress'],
             ),
       ),
-      _safeCount(_firestore.collection('locations')),
+      _safeCount(firestore?.collection('locations')),
     ]);
 
     return _DashboardMetrics(
@@ -73,7 +106,30 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   Future<void> _signOut() async {
     await AdminAuthService().signOut();
     if (!mounted) return;
-    Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const AdminLoginScreen()),
+      (route) => false,
+    );
+  }
+
+  void _openBusAdminDashboard() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BusAdminDashboardScreen(
+          adminProfile: _profile.copyWith(role: AdminRole.busAdmin),
+        ),
+      ),
+    );
+  }
+
+  void _openEvAdminDashboard() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => EvAdminDashboardScreen(
+          adminProfile: _profile.copyWith(role: AdminRole.evAdmin),
+        ),
+      ),
+    );
   }
 
   void _openStudents() {
@@ -121,6 +177,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   child: SafeArea(
                     child: _DashboardSidebar(
                       adminEmail: _adminEmail,
+                      onOpenBusDashboard: () {
+                        Navigator.of(context).pop();
+                        _openBusAdminDashboard();
+                      },
+                      onOpenEvDashboard: () {
+                        Navigator.of(context).pop();
+                        _openEvAdminDashboard();
+                      },
                       onOpenStudents: () {
                         Navigator.of(context).pop();
                         _openStudents();
@@ -155,6 +219,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               if (showSidebar)
                 _DashboardSidebar(
                   adminEmail: _adminEmail,
+                  onOpenBusDashboard: _openBusAdminDashboard,
+                  onOpenEvDashboard: _openEvAdminDashboard,
                   onOpenStudents: _openStudents,
                   onOpenBusSchedules: _openBusSchedules,
                   onOpenCartLocations: _openCartLocations,
@@ -170,6 +236,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       showMenuButton: !showSidebar,
                       onOpenSidebar: () =>
                           _scaffoldKey.currentState?.openDrawer(),
+                      onOpenBusDashboard: _openBusAdminDashboard,
+                      onOpenEvDashboard: _openEvAdminDashboard,
                     ),
                     Expanded(
                       child: SingleChildScrollView(
@@ -186,6 +254,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                               adminEmail: _adminEmail,
                               metrics: _metrics,
                               onRefresh: _refresh,
+                              onOpenBusDashboard: _openBusAdminDashboard,
+                              onOpenEvDashboard: _openEvAdminDashboard,
                               onOpenStudents: _openStudents,
                               onOpenBusSchedules: _openBusSchedules,
                               onOpenCartLocations: _openCartLocations,
@@ -224,6 +294,8 @@ class _DashboardMetrics {
 class _DashboardSidebar extends StatelessWidget {
   const _DashboardSidebar({
     required this.adminEmail,
+    required this.onOpenBusDashboard,
+    required this.onOpenEvDashboard,
     required this.onOpenStudents,
     required this.onOpenBusSchedules,
     required this.onOpenCartLocations,
@@ -235,6 +307,8 @@ class _DashboardSidebar extends StatelessWidget {
   });
 
   final String adminEmail;
+  final VoidCallback onOpenBusDashboard;
+  final VoidCallback onOpenEvDashboard;
   final VoidCallback onOpenStudents;
   final VoidCallback onOpenBusSchedules;
   final VoidCallback onOpenCartLocations;
@@ -247,7 +321,7 @@ class _DashboardSidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: isDrawer ? null : 238,
+      width: isDrawer ? null : 248,
       decoration: BoxDecoration(
         color: Colors.white,
         border: isDrawer ? null : const Border(right: BorderSide(color: _line)),
@@ -315,11 +389,11 @@ class _DashboardSidebar extends StatelessWidget {
                         ],
                       ],
                     ),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 24),
                     const Padding(
-                      padding: EdgeInsets.only(left: 12, bottom: 10),
+                      padding: EdgeInsets.only(left: 12, bottom: 8),
                       child: Text(
-                        'WORKSPACE',
+                        'DASHBOARDS',
                         style: TextStyle(
                           color: _muted,
                           fontSize: 10,
@@ -330,9 +404,38 @@ class _DashboardSidebar extends StatelessWidget {
                     ),
                     _SidebarItem(
                       icon: Icons.grid_view_rounded,
-                      label: 'Overview',
+                      label: 'System Overview',
                       selected: true,
                       onTap: isDrawer ? onClose : null,
+                    ),
+                    _SidebarItem(
+                      icon: Icons.directions_bus_rounded,
+                      label: 'Bus Admin Portal',
+                      onTap: () {
+                        if (isDrawer && onClose != null) onClose!();
+                        onOpenBusDashboard();
+                      },
+                    ),
+                    _SidebarItem(
+                      icon: Icons.electric_car_rounded,
+                      label: 'EV Admin Portal',
+                      onTap: () {
+                        if (isDrawer && onClose != null) onClose!();
+                        onOpenEvDashboard();
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    const Padding(
+                      padding: EdgeInsets.only(left: 12, bottom: 8),
+                      child: Text(
+                        'TRANSIT MODULES',
+                        style: TextStyle(
+                          color: _muted,
+                          fontSize: 10,
+                          letterSpacing: 1.3,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ),
                     _SidebarItem(
                       icon: Icons.people_outline,
@@ -507,12 +610,16 @@ class _DashboardTopBar extends StatelessWidget {
   const _DashboardTopBar({
     required this.adminEmail,
     required this.onSignOut,
+    required this.onOpenBusDashboard,
+    required this.onOpenEvDashboard,
     this.showMenuButton = false,
     this.onOpenSidebar,
   });
 
   final String adminEmail;
   final VoidCallback onSignOut;
+  final VoidCallback onOpenBusDashboard;
+  final VoidCallback onOpenEvDashboard;
   final bool showMenuButton;
   final VoidCallback? onOpenSidebar;
 
@@ -536,24 +643,67 @@ class _DashboardTopBar extends StatelessWidget {
             const SizedBox(width: 4),
           ],
           Flexible(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (MediaQuery.sizeOf(context).width >= 380)
-                  const Text('Workspace  /  ', style: TextStyle(color: _muted)),
-                const Text(
-                  'Overview',
-                  style: TextStyle(color: _ink, fontWeight: FontWeight.w700),
-                ),
-              ],
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (MediaQuery.sizeOf(context).width >= 600)
+                    const Text('Workspace  /  ', style: TextStyle(color: _muted)),
+                  const Text(
+                    'Overview',
+                    style: TextStyle(color: _ink, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(width: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: _mint,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Text(
+                      'Super Admin',
+                      style: TextStyle(
+                        color: _green,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           const Spacer(),
+          if (MediaQuery.sizeOf(context).width >= 720) ...[
+            OutlinedButton.icon(
+              onPressed: onOpenBusDashboard,
+              icon: const Icon(Icons.directions_bus_rounded, size: 14),
+              label: const Text('Bus Portal', style: TextStyle(fontSize: 11)),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF1D6F42),
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: onOpenEvDashboard,
+              icon: const Icon(Icons.electric_car_rounded, size: 14),
+              label: const Text('EV Portal', style: TextStyle(fontSize: 11)),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF0F766E),
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              ),
+            ),
+            const SizedBox(width: 14),
+          ],
           if (MediaQuery.sizeOf(context).width >= 620) ...[
             _AdminAvatar(email: adminEmail, size: 34),
             const SizedBox(width: 9),
             ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 220),
+              constraints: const BoxConstraints(maxWidth: 180),
               child: Text(
                 adminEmail,
                 overflow: TextOverflow.ellipsis,
@@ -578,6 +728,8 @@ class _DashboardContent extends StatelessWidget {
     required this.adminEmail,
     required this.metrics,
     required this.onRefresh,
+    required this.onOpenBusDashboard,
+    required this.onOpenEvDashboard,
     required this.onOpenStudents,
     required this.onOpenBusSchedules,
     required this.onOpenCartLocations,
@@ -588,6 +740,8 @@ class _DashboardContent extends StatelessWidget {
   final String adminEmail;
   final Future<_DashboardMetrics> metrics;
   final VoidCallback onRefresh;
+  final VoidCallback onOpenBusDashboard;
+  final VoidCallback onOpenEvDashboard;
   final VoidCallback onOpenStudents;
   final VoidCallback onOpenBusSchedules;
   final VoidCallback onOpenCartLocations;
@@ -689,6 +843,8 @@ class _DashboardContent extends StatelessWidget {
         const _OperationsPanels(),
         const SizedBox(height: 22),
         _ManagementSection(
+          onOpenBusDashboard: onOpenBusDashboard,
+          onOpenEvDashboard: onOpenEvDashboard,
           onOpenStudents: onOpenStudents,
           onOpenBusSchedules: onOpenBusSchedules,
           onOpenCartLocations: onOpenCartLocations,
@@ -923,6 +1079,17 @@ class _RecentRidesPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (Firebase.apps.isEmpty) {
+      return const _DashboardPanel(
+        title: 'Recent ride requests',
+        subtitle: 'Latest records from the rides collection',
+        child: _PanelMessage(
+          icon: Icons.info_outline,
+          message: 'Ride records offline.',
+        ),
+      );
+    }
+
     final rides = FirebaseFirestore.instance
         .collection('rides')
         .orderBy('createdAt', descending: true)
@@ -997,6 +1164,17 @@ class _LocationRecordsPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (Firebase.apps.isEmpty) {
+      return const _DashboardPanel(
+        title: 'Cart location records',
+        subtitle: 'Stored timestamps shown; freshness is not validated',
+        child: _PanelMessage(
+          icon: Icons.location_searching,
+          message: 'Location records offline.',
+        ),
+      );
+    }
+
     final locations = FirebaseFirestore.instance
         .collection('locations')
         .limit(5)
@@ -1147,6 +1325,8 @@ class _StatusTag extends StatelessWidget {
 
 class _ManagementSection extends StatelessWidget {
   const _ManagementSection({
+    required this.onOpenBusDashboard,
+    required this.onOpenEvDashboard,
     required this.onOpenStudents,
     required this.onOpenBusSchedules,
     required this.onOpenCartLocations,
@@ -1154,6 +1334,8 @@ class _ManagementSection extends StatelessWidget {
     required this.onOpenTickets,
   });
 
+  final VoidCallback onOpenBusDashboard;
+  final VoidCallback onOpenEvDashboard;
   final VoidCallback onOpenStudents;
   final VoidCallback onOpenBusSchedules;
   final VoidCallback onOpenCartLocations;
@@ -1163,6 +1345,20 @@ class _ManagementSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = [
+      _ManagementItem(
+        title: 'Bus Admin Portal',
+        subtitle: 'Dedicated portal for bus fleet, schedules & tickets',
+        icon: Icons.directions_bus_rounded,
+        available: true,
+        onTap: onOpenBusDashboard,
+      ),
+      _ManagementItem(
+        title: 'EV Admin Portal',
+        subtitle: 'Dedicated portal for EV carts, batteries & live rides',
+        icon: Icons.electric_car_rounded,
+        available: true,
+        onTap: onOpenEvDashboard,
+      ),
       _ManagementItem(
         title: 'Students',
         subtitle: 'View registered student profiles',

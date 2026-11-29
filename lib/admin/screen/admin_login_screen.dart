@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 
 import '../../views/widgets/google_logo_icon.dart';
 import '../auth/admin_auth_service.dart';
+import '../models/admin_role.dart';
 import 'admin_dashboard_screen.dart';
+import 'bus_admin_dashboard_screen.dart';
+import 'ev_admin_dashboard_screen.dart';
 
 const _green = Color(0xFF087F5B);
 const _mint = Color(0xFFE7F6EF);
@@ -33,18 +36,48 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
   String? _errorMessage;
 
   @override
+  void initState() {
+    super.initState();
+    _checkExistingSession();
+  }
+
+  Future<void> _checkExistingSession() async {
+    final profile = await _authService.getCurrentAdminProfile();
+    if (profile != null && mounted) {
+      _openDashboard(profile);
+    }
+  }
+
+  @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
-  void _openDashboard() {
+  void _openDashboard(AdminProfile profile) {
     if (!mounted) return;
 
+    final Widget targetScreen = switch (profile.role) {
+      AdminRole.busAdmin => BusAdminDashboardScreen(adminProfile: profile),
+      AdminRole.evAdmin => EvAdminDashboardScreen(adminProfile: profile),
+      AdminRole.superAdmin => AdminDashboardScreen(adminProfile: profile),
+    };
+
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) => const AdminDashboardScreen(),
+      MaterialPageRoute<void>(
+        builder: (_) => targetScreen,
+      ),
+    );
+  }
+
+  void _previewDashboard(AdminRole role) {
+    _openDashboard(
+      AdminProfile(
+        uid: '${role.value}_demo',
+        email: '${role.value}@iitrpr.ac.in',
+        role: role,
+        name: role.displayName,
       ),
     );
   }
@@ -61,17 +94,17 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     });
 
     try {
-      await _authService.signInWithEmail(
+      final profile = await _authService.signInAdminWithEmail(
         email: _emailController.text.trim(),
         password: _passwordController.text,
       );
 
       if (!mounted) return;
-      _openDashboard();
+      _openDashboard(profile);
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Login successful. Welcome to Admin Portal.'),
+        SnackBar(
+          content: Text('Login successful. Welcome, ${profile.role.displayName}.'),
           backgroundColor: _green,
         ),
       );
@@ -125,14 +158,14 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
     });
 
     try {
-      await _authService.signInWithGoogle();
+      final profile = await _authService.signInAdminWithGoogle();
 
       if (!mounted) return;
-      _openDashboard();
+      _openDashboard(profile);
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Google login successful. Welcome to Admin Portal.'),
+        SnackBar(
+          content: Text('Google login successful. Welcome, ${profile.role.displayName}.'),
           backgroundColor: _green,
         ),
       );
@@ -651,6 +684,105 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          border: Border.all(color: _line),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Row(
+                              children: [
+                                Icon(Icons.swap_horiz_rounded, color: _green, size: 16),
+                                SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Role Preview / Development Access',
+                                    style: TextStyle(
+                                      color: _ink,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 5),
+                            const Text(
+                              'Test role-specific routing directly without Firebase credentials:',
+                              style: TextStyle(color: _muted, fontSize: 10),
+                            ),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                ActionChip(
+                                  avatar: const Icon(
+                                    Icons.directions_bus_rounded,
+                                    color: Color(0xFF1D6F42),
+                                    size: 14,
+                                  ),
+                                  label: const Text(
+                                    'Bus Admin',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF1D6F42),
+                                    ),
+                                  ),
+                                  backgroundColor: const Color(0xFFE8F5E9),
+                                  side: BorderSide.none,
+                                  onPressed: () => _previewDashboard(AdminRole.busAdmin),
+                                ),
+                                ActionChip(
+                                  avatar: const Icon(
+                                    Icons.electric_car_rounded,
+                                    color: Color(0xFF0F766E),
+                                    size: 14,
+                                  ),
+                                  label: const Text(
+                                    'EV Admin',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF0F766E),
+                                    ),
+                                  ),
+                                  backgroundColor: const Color(0xFFE6FFFA),
+                                  side: BorderSide.none,
+                                  onPressed: () => _previewDashboard(AdminRole.evAdmin),
+                                ),
+                                ActionChip(
+                                  avatar: const Icon(
+                                    Icons.alt_route_rounded,
+                                    color: _green,
+                                    size: 14,
+                                  ),
+                                  label: const Text(
+                                    'Super Admin',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: _green,
+                                    ),
+                                  ),
+                                  backgroundColor: _mint,
+                                  side: BorderSide.none,
+                                  onPressed: () => _previewDashboard(AdminRole.superAdmin),
+                                ),
+                              ],
                             ),
                           ],
                         ),
