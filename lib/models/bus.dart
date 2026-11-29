@@ -118,6 +118,7 @@ class Bus {
     this.lastUpdated = '10s ago',
     this.arrivalTime,
     this.isCompleted = false,
+    this.completedAt,
     this.scheduleDayId,
   });
 
@@ -138,6 +139,7 @@ class Bus {
   final String lastUpdated;
   final String? arrivalTime;
   final bool isCompleted;
+  final DateTime? completedAt;
   final String? scheduleDayId;
 
   bool get isFull => availableSeats <= 0;
@@ -174,6 +176,29 @@ class Bus {
 
     final nowMins = now.hour * 60 + now.minute;
     return nowMins >= depMins;
+  }
+
+  /// Whether the live route progress path should be displayed to users:
+  /// - Hidden when not started yet until 30 minutes before departure.
+  /// - Shown while active / in progress.
+  /// - Shown for 30 minutes after route completion, then hidden.
+  bool shouldShowRouteProgress({DateTime? nowOverride}) {
+    final now = nowOverride ?? DateTime.now();
+
+    if (isCompleted) {
+      final refTime = completedAt;
+      if (refTime == null) return false;
+      final elapsed = now.difference(refTime);
+      return !elapsed.isNegative && elapsed.inMinutes < 30;
+    }
+
+    if (isTripStarted(targetDate: now)) return true;
+
+    final depMins = parseMinutesFromTimeString(departureTime);
+    if (depMins == null) return false;
+    final nowMins = now.hour * 60 + now.minute;
+    final minsUntilDep = depMins - nowMins;
+    return minsUntilDep >= 0 && minsUntilDep <= 30;
   }
 
   /// Factory converting an official IIT Ropar timetable [ScheduledTrip] into a [Bus].
@@ -475,6 +500,15 @@ class Bus {
     final isCompletedFlag =
         (map['isCompleted'] as bool?) ?? (map['status'] == 'completed');
 
+    DateTime? parsedCompletedAt;
+    final rawCompletedAt = map['completedAt'] ??
+        (isCompletedFlag ? map['updatedAt'] : null);
+    if (rawCompletedAt is Timestamp) {
+      parsedCompletedAt = rawCompletedAt.toDate();
+    } else if (rawCompletedAt is String) {
+      parsedCompletedAt = DateTime.tryParse(rawCompletedAt);
+    }
+
     return Bus(
       id: doc.id,
       route: map['route'] as String? ?? 'Campus Route',
@@ -494,6 +528,7 @@ class Bus {
       gpsAccuracy: map['gpsAccuracy'] as String? ?? 'Accurate to 5m',
       lastUpdated: map['lastUpdated'] as String? ?? '10s ago',
       isCompleted: isCompletedFlag,
+      completedAt: parsedCompletedAt,
       scheduleDayId: map['scheduleDayId'] as String?,
     );
   }
