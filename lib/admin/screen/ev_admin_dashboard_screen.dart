@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../models/ride_request.dart';
+import '../../services/user_notification_service.dart';
 import '../auth/admin_auth_service.dart';
 import '../models/admin_role.dart';
 import '../widgets/admin_collapsible_sidebar.dart';
@@ -116,6 +117,7 @@ class _EvAdminDashboardScreenState extends State<EvAdminDashboardScreen> {
           name: 'EV Cart Administrator',
         );
     _metricsFuture = _loadMetrics();
+    UserNotificationService.initialize();
     _startPendingRideListener();
   }
 
@@ -151,6 +153,17 @@ class _EvAdminDashboardScreenState extends State<EvAdminDashboardScreen> {
         SystemSound.play(SystemSoundType.alert);
         HapticFeedback.heavyImpact();
         _refresh();
+        for (final doc in newDocs) {
+          final r = RideRequest.fromDoc(doc);
+          final purposePart = r.formattedPurpose.isNotEmpty
+              ? ' · Purpose: ${r.formattedPurpose}'
+              : '';
+          UserNotificationService.showDestinationReachedNotification(
+            id: doc.id.hashCode,
+            title: 'New EV Cart Request',
+            body: '${r.userName}: ${r.pickup} → ${r.drop}$purposePart',
+          );
+        }
         final firstDoc = newDocs.first;
         final ride = RideRequest.fromDoc(firstDoc);
         ScaffoldMessenger.of(context).showSnackBar(

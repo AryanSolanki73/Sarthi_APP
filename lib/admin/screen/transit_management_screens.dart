@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -6,6 +8,7 @@ import 'package:sarthi_app/models/bus.dart';
 import 'package:sarthi_app/models/cart_location.dart';
 import 'package:sarthi_app/models/ride_request.dart';
 import 'package:sarthi_app/models/ticket.dart';
+import 'package:sarthi_app/views/transit/campus_map_view.dart';
 
 import '../models/admin_role.dart';
 import '../widgets/admin_collapsible_sidebar.dart';
@@ -2395,7 +2398,7 @@ class ApproveAssignRideDialog extends StatefulWidget {
 }
 
 class _ApproveAssignRideDialogState extends State<ApproveAssignRideDialog> {
-  List<Map<String, String>> _carts = const [];
+  List<Map<String, dynamic>> _carts = const [];
   String? _selectedCartId;
   String? _selectedCartName;
   String? _selectedDriverName;
@@ -2410,32 +2413,126 @@ class _ApproveAssignRideDialogState extends State<ApproveAssignRideDialog> {
     _loadCarts();
   }
 
+  static double _haversineMeters(
+    double lat1,
+    double lon1,
+    double lat2,
+    double lon2,
+  ) {
+    const earthRadiusMeters = 6371000.0;
+    final dLat = (lat2 - lat1) * math.pi / 180.0;
+    final dLon = (lon2 - lon1) * math.pi / 180.0;
+    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+        math.cos(lat1 * math.pi / 180.0) *
+            math.cos(lat2 * math.pi / 180.0) *
+            math.sin(dLon / 2) *
+            math.sin(dLon / 2);
+    final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+    return earthRadiusMeters * c;
+  }
+
+  static String _formatDistance(double meters) {
+    if (meters < 1000) return '${meters.round()} m';
+    return '${(meters / 1000).toStringAsFixed(2)} km';
+  }
+
   Future<void> _loadCarts() async {
     if (Firebase.apps.isEmpty) return;
     setState(() => _loadingCarts = true);
     try {
-      final snap = await FirebaseFirestore.instance.collection('locations').get();
-      final list = <Map<String, String>>[];
+      final firestore = FirebaseFirestore.instance;
+      final results = await Future.wait([
+        firestore.collection('locations').get(),
+        firestore
+            .collection('rides')
+            .where('status', whereIn: const ['accepted', 'arriving', 'in_progress'])
+            .get(),
+      ]);
+
+      final snap = results[0];
+      final activeRidesSnap = results[1];
+
+      final busyCartIds = <String>{};
+      for (final rideDoc in activeRidesSnap.docs) {
+        if (rideDoc.id == widget.rideId) continue;
+        final cid = (rideDoc.data()['assignedCartId'] ?? '').toString().trim();
+        if (cid.isNotEmpty) busyCartIds.add(cid);
+      }
+
+      // Resolve pickup coordinates from CampusMapView.campusLocations
+      final pickupKey = widget.ride.pickup.trim().toLowerCase();
+      double? pickupLat;
+      double? pickupLng;
+      for (final entry in CampusMapView.campusLocations.entries) {
+        if (entry.key.trim().toLowerCase() == pickupKey) {
+          pickupLat = entry.value.latitude;
+          pickupLng = entry.value.longitude;
+          break;
+        }
+      }
+
+      final list = <Map<String, dynamic>>[];
       for (final doc in snap.docs) {
+        if (busyCartIds.contains(doc.id) &&
+            doc.id != widget.ride.assignedCartId) {
+          continue;
+        }
         final data = doc.data();
         final name = (data['name'] ?? doc.id).toString().trim();
         final driver = (data['driverName'] ?? '').toString().trim();
         final online = data['driverOnline'] == true;
+        final lat = (data['latitude'] as num?)?.toDouble();
+        final lng = (data['longitude'] as num?)?.toDouble();
+
+        double? distanceMeters;
+        if (pickupLat != null &&
+            pickupLng != null &&
+            lat != null &&
+            lng != null &&
+            (lat != 0 || lng != 0)) {
+          distanceMeters = _haversineMeters(pickupLat, pickupLng, lat, lng);
+        }
+
         list.add({
           'id': doc.id,
           'name': name,
           'driver': driver,
+          'isOnline': online,
           'online': online ? 'Online' : 'Offline',
+          'distanceMeters': distanceMeters,
+          'distanceLabel':
+              distanceMeters != null ? _formatDistance(distanceMeters) : '',
         });
       }
+
+      // Sort: Online available carts first, then nearest to pickup, then name
+      list.sort((a, b) {
+        final aOnline = a['isOnline'] == true;
+        final bOnline = b['isOnline'] == true;
+        if (aOnline != bOnline) return aOnline ? -1 : 1;
+
+        final aDist = a['distanceMeters'] as double?;
+        final bDist = b['distanceMeters'] as double?;
+        if (aDist != null && bDist != null) {
+          return aDist.compareTo(bDist);
+        }
+        if (aDist != null) return -1;
+        if (bDist != null) return 1;
+
+        return (a['name'] as String).compareTo(b['name'] as String);
+      });
+
       if (mounted) {
         setState(() {
           _carts = list;
           _loadingCarts = false;
-          if (_selectedCartId == null && list.isNotEmpty) {
-            _selectedCartId = list.first['id'];
-            _selectedCartName = list.first['name'];
-            final d = list.first['driver'] ?? '';
+          final hasSelected =
+              _selectedCartId != null &&
+              list.any((c) => c['id'] == _selectedCartId);
+          if (!hasSelected && list.isNotEmpty) {
+            _selectedCartId = list.first['id'] as String;
+            _selectedCartName = list.first['name'] as String;
+            final d = (list.first['driver'] as String?) ?? '';
             if (d.isNotEmpty) _selectedDriverName = d;
           }
         });
@@ -2462,9 +2559,12 @@ class _ApproveAssignRideDialogState extends State<ApproveAssignRideDialog> {
         'status': 'accepted',
         'assignedCartId': _selectedCartId,
         'assignedCartName': cartName,
+        if (driverName.isNotEmpty) 'driverName': driverName,
         if (driverName.isNotEmpty) 'assignedDriverName': driverName,
         'driverNotified': true,
+        'assignedByAdmin': true,
         'approvedAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
       });
 
       final notificationText =
@@ -2550,18 +2650,24 @@ class _ApproveAssignRideDialogState extends State<ApproveAssignRideDialog> {
                   initialValue: _selectedCartId,
                   isExpanded: true,
                   decoration: InputDecoration(
-                    labelText: 'Select EV Cart *',
+                    labelText: 'Select Available EV Cart *',
                     hintText: _carts.isEmpty
-                        ? 'No EV carts found in locations'
-                        : 'Choose an EV cart',
+                        ? 'No unassigned EV carts available'
+                        : 'Choose an available EV cart',
                   ),
-                  items: _carts.map((c) {
-                    final d = c['driver'] ?? '';
+                  items: _carts.asMap().entries.map((entry) {
+                    final idx = entry.key;
+                    final c = entry.value;
+                    final d = (c['driver'] as String?) ?? '';
+                    final dist = (c['distanceLabel'] as String?) ?? '';
+                    final distSuffix = dist.isNotEmpty
+                        ? ' · $dist${idx == 0 ? ' (Nearest)' : ''}'
+                        : '';
                     final label = d.isNotEmpty
-                        ? '${c['name']} · $d (${c['online']})'
-                        : '${c['name']} · Unassigned (${c['online']})';
+                        ? '${c['name']} · $d (${c['online']})$distSuffix'
+                        : '${c['name']} · Unassigned (${c['online']})$distSuffix';
                     return DropdownMenuItem(
-                      value: c['id'],
+                      value: c['id'] as String,
                       child: Text(
                         label,
                         overflow: TextOverflow.ellipsis,
@@ -2576,8 +2682,8 @@ class _ApproveAssignRideDialogState extends State<ApproveAssignRideDialog> {
                           final match = _carts.where((c) => c['id'] == id).firstOrNull;
                           setState(() {
                             _selectedCartId = id;
-                            _selectedCartName = match?['name'];
-                            final d = match?['driver'] ?? '';
+                            _selectedCartName = match?['name'] as String?;
+                            final d = (match?['driver'] as String?) ?? '';
                             if (d.isNotEmpty) _selectedDriverName = d;
                           });
                         },

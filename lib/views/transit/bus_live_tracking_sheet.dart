@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:sarthi_app/core/app_colors.dart';
 import 'package:sarthi_app/models/bus.dart';
@@ -77,6 +79,25 @@ class BusLiveTrackingSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (Firebase.apps.isEmpty || bus.id.isEmpty) {
+      return _buildSheet(context, bus);
+    }
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance
+          .collection('buses')
+          .doc(bus.id)
+          .snapshots(),
+      builder: (context, snapshot) {
+        final doc = snapshot.data;
+        final liveBus = (doc != null && doc.exists && doc.data() != null)
+            ? Bus.fromDoc(doc)
+            : bus;
+        return _buildSheet(context, liveBus);
+      },
+    );
+  }
+
+  Widget _buildSheet(BuildContext context, Bus bus) {
     final stops = bus.routeStops;
     final int onboarded = bus.onboardedPassengers;
     final int capacity = bus.totalSeats;
