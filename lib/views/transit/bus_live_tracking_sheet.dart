@@ -481,7 +481,7 @@ class BusLiveTrackingSheet extends StatelessWidget {
     );
   }
 
-  /// Timeline with stops, live bus location box, and departed/upcoming indicators
+  /// "Where is my Train" style vertical route timeline with proportional bus marker.
   Widget _buildRouteTimeline(List<BusRouteStop> stops) {
     if (stops.isEmpty) {
       return const Padding(
@@ -493,180 +493,248 @@ class BusLiveTrackingSheet extends StatelessWidget {
       );
     }
 
-    final isStarted = bus.isTripStarted();
+    final isStarted = bus.isTripStarted() || bus.stopProgress > 0;
+    final activeIndex = bus.currentStopIndex.clamp(0, stops.length - 1);
+    final progress = bus.stopProgress.clamp(0.0, 1.0);
 
     return Column(
       children: [
-        if (isStarted && stops.isNotEmpty && stops.first.isNext)
-          _buildLiveBusCallout(),
         for (int i = 0; i < stops.length; i++) ...[
           _buildStopRow(
             stops[i],
             isFirst: i == 0,
             isLast: i == stops.length - 1,
+            isCompletedSegment: i < activeIndex,
+            isActiveSegment: i == activeIndex && i < stops.length - 1,
+            segmentProgress: i == activeIndex ? progress : 0.0,
+            isBusHere: isStarted && i == activeIndex,
+            nextStopName:
+                i + 1 < stops.length ? stops[i + 1].name : null,
           ),
-          // If this is the departed stop right before the next upcoming stop,
-          // render the live in-transit bus callout box (only if trip is started):
-          if (isStarted &&
-              stops[i].isDeparted &&
-              i + 1 < stops.length &&
-              stops[i + 1].isNext)
-            _buildLiveBusCallout(),
         ],
       ],
     );
   }
 
-  /// Single Stop in the route timeline
+  /// Single Stop in the "Where is my Train" route timeline.
   Widget _buildStopRow(
     BusRouteStop stop, {
     required bool isFirst,
     required bool isLast,
+    required bool isCompletedSegment,
+    required bool isActiveSegment,
+    required double segmentProgress,
+    required bool isBusHere,
+    String? nextStopName,
   }) {
-    // Circle marker appearance
     final Widget circleMarker;
-    if (stop.isDeparted) {
-      // Solid grey circle
+    if (isCompletedSegment || isBusHere) {
       circleMarker = Container(
-        width: 12,
-        height: 12,
-        decoration: const BoxDecoration(
-          color: Color(0xFF64748B),
+        width: 14,
+        height: 14,
+        decoration: BoxDecoration(
+          color: AppColors.emerald,
           shape: BoxShape.circle,
+          border: Border.all(color: Colors.white, width: 2),
+          boxShadow: const [
+            BoxShadow(color: Color(0x33059669), blurRadius: 4),
+          ],
         ),
       );
     } else if (stop.isNext) {
-      // Open blue circle
       circleMarker = Container(
-        width: 12,
-        height: 12,
+        width: 14,
+        height: 14,
         decoration: BoxDecoration(
           color: Colors.white,
           shape: BoxShape.circle,
-          border: Border.all(color: const Color(0xFF0284C7), width: 2),
+          border: Border.all(color: const Color(0xFF0284C7), width: 2.5),
         ),
       );
     } else {
-      // Open dark charcoal circle
       circleMarker = Container(
         width: 12,
         height: 12,
         decoration: BoxDecoration(
           color: Colors.white,
           shape: BoxShape.circle,
-          border: Border.all(color: const Color(0xFF0F172A), width: 2),
+          border: Border.all(color: const Color(0xFF94A3B8), width: 2),
         ),
       );
     }
 
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Left vertical timeline indicator
-          SizedBox(
-            width: 28,
-            child: Stack(
-              alignment: Alignment.topCenter,
-              children: [
-                // Connecting line
-                if (!isLast)
-                  Positioned(
-                    top: 12,
-                    bottom: 0,
-                    child: Container(
-                      width: 2,
-                      color: stop.isDeparted
-                          ? const Color(0xFFCBD5E1)
-                          : const Color(0xFFE2E8F0),
-                    ),
-                  ),
-                // Marker
-                Padding(
+    const double trackHeight = 56.0;
+    final double busOffset = isActiveSegment
+        ? (segmentProgress * (trackHeight - 24)).clamp(0.0, trackHeight - 24)
+        : 0.0;
+
+    return Column(
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 34,
+              child: Center(
+                child: Padding(
                   padding: const EdgeInsets.only(top: 3),
                   child: circleMarker,
                 ),
-              ],
-            ),
-          ),
-
-          // Center: Stop Name & Subtext
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 1, 8, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    stop.name,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: stop.isDeparted
-                          ? const Color(0xFF64748B)
-                          : const Color(0xFF0F172A),
-                      decoration: stop.isDeparted
-                          ? TextDecoration.lineThrough
-                          : TextDecoration.none,
-                      decorationColor: const Color(0xFF94A3B8),
-                    ),
-                  ),
-                  if (stop.subtext != null && stop.subtext!.isNotEmpty) ...[
-                    const SizedBox(height: 1),
-                    Text(
-                      stop.subtext!,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: stop.isDeparted
-                            ? const Color(0xFF94A3B8)
-                            : const Color(0xFF64748B),
-                      ),
-                    ),
-                  ],
-                ],
               ),
             ),
-          ),
-
-          // Right: Scheduled time & Status
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 1, 0, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                if (stop.scheduledTime != null)
-                  Text(
-                    stop.scheduledTime!,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: stop.isDeparted
-                          ? const Color(0xFF64748B)
-                          : const Color(0xFF0F172A),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(4, 1, 8, 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      stop.name,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight:
+                            isBusHere ? FontWeight.w700 : FontWeight.w600,
+                        color: isCompletedSegment
+                            ? const Color(0xFF64748B)
+                            : const Color(0xFF0F172A),
+                        decoration: isCompletedSegment
+                            ? TextDecoration.lineThrough
+                            : TextDecoration.none,
+                        decorationColor: const Color(0xFF94A3B8),
+                      ),
                     ),
-                  ),
-                if (stop.statusText != null) ...[
-                  const SizedBox(height: 1),
-                  Text(
-                    stop.statusText!,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: stop.isDelayed
-                          ? FontWeight.bold
-                          : FontWeight.w500,
-                      color: stop.isDelayed
-                          ? const Color(0xFFDC2626) // Red/orange for delay & ETA
-                          : (stop.isDeparted
+                    if (stop.subtext != null && stop.subtext!.isNotEmpty) ...[
+                      const SizedBox(height: 1),
+                      Text(
+                        stop.subtext!,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: isCompletedSegment
                               ? const Color(0xFF94A3B8)
-                              : AppColors.emerald),
+                              : const Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            if (stop.scheduledTime != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 1, 0, 4),
+                child: Text(
+                  stop.scheduledTime!,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: isCompletedSegment
+                        ? const Color(0xFF94A3B8)
+                        : const Color(0xFF0F172A),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        if (!isLast)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 34,
+                height: isActiveSegment ? trackHeight : 28,
+                child: Stack(
+                  alignment: Alignment.topCenter,
+                  children: [
+                    Positioned.fill(
+                      child: Center(
+                        child: Container(
+                          width: 4,
+                          color: isCompletedSegment
+                              ? AppColors.emerald
+                              : const Color(0xFFE2E8F0),
+                        ),
+                      ),
+                    ),
+                    if (isActiveSegment)
+                      Positioned(
+                        top: 0,
+                        height: (segmentProgress * trackHeight)
+                            .clamp(4.0, trackHeight),
+                        child: Container(
+                          width: 4,
+                          color: AppColors.emerald,
+                        ),
+                      ),
+                    if (isActiveSegment && isBusHere)
+                      Positioned(
+                        top: busOffset,
+                        child: Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: AppColors.emerald,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 2),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x40059669),
+                                blurRadius: 6,
+                                offset: Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: const Icon(
+                            Icons.directions_bus_rounded,
+                            size: 13,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (isActiveSegment && isBusHere)
+                Expanded(
+                  child: Container(
+                    margin: const EdgeInsets.only(left: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECFDF5),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFA7F3D0)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.my_location_rounded,
+                          size: 13,
+                          color: AppColors.emerald,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            segmentProgress < 0.05
+                                ? 'At ${stop.name}'
+                                : '${(segmentProgress * 100).round()}% to ${nextStopName ?? "next stop"}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF065F46),
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ],
-            ),
+                ),
+            ],
           ),
-        ],
-      ),
+      ],
     );
   }
 

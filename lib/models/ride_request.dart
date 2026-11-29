@@ -2,6 +2,15 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 /// A student's request for an EV cart stored in Firebase Firestore.
 class RideRequest {
+  static const String purposeDisability = 'Disability';
+  static const String purposeLuggage = 'Luggage';
+  static const String purposeOther = 'Other';
+  static const List<String> purposeOptions = [
+    purposeDisability,
+    purposeLuggage,
+    purposeOther,
+  ];
+
   RideRequest({
     required this.id,
     required this.pickup,
@@ -10,6 +19,8 @@ class RideRequest {
     this.userName = 'Student',
     this.userEmail = '',
     this.status = 'pending', // pending, accepted, arriving, in_progress, completed, rejected, cancelled
+    this.purpose = '',
+    this.purposeDetails,
     this.assignedCartId,
     this.assignedCartName,
     DateTime? createdAt,
@@ -22,9 +33,21 @@ class RideRequest {
   final String userName;
   final String userEmail;
   final String status;
+  final String purpose;
+  final String? purposeDetails;
   final String? assignedCartId;
   final String? assignedCartName;
   final DateTime createdAt;
+
+  String get formattedPurpose {
+    final p = purpose.trim();
+    final details = purposeDetails?.trim() ?? '';
+    if (p.isEmpty) return '';
+    if (p == purposeOther && details.isNotEmpty) {
+      return '$p: $details';
+    }
+    return p;
+  }
 
   bool get isActive =>
       status == 'pending' ||
@@ -59,6 +82,8 @@ class RideRequest {
       userName: map['userName'] as String? ?? 'Student',
       userEmail: map['userEmail'] as String? ?? '',
       status: map['status'] as String? ?? 'pending',
+      purpose: map['purpose'] as String? ?? '',
+      purposeDetails: map['purposeDetails'] as String?,
       assignedCartId: map['assignedCartId'] as String?,
       assignedCartName: map['assignedCartName'] as String?,
       createdAt: created,
@@ -72,6 +97,9 @@ class RideRequest {
     'userName': userName,
     'userEmail': userEmail,
     'status': status,
+    if (purpose.trim().isNotEmpty) 'purpose': purpose.trim(),
+    if (purposeDetails != null && purposeDetails!.trim().isNotEmpty)
+      'purposeDetails': purposeDetails!.trim(),
     'assignedCartId': assignedCartId,
     'assignedCartName': assignedCartName,
     'createdAt': Timestamp.fromDate(createdAt),

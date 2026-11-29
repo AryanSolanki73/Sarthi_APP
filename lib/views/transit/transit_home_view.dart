@@ -6,6 +6,7 @@ import 'package:sarthi_app/models/bus.dart';
 import 'package:sarthi_app/models/ride_request.dart';
 import 'package:sarthi_app/models/ticket.dart';
 import 'package:sarthi_app/services/transit_service.dart';
+import 'package:sarthi_app/services/user_notification_service.dart';
 import 'package:sarthi_app/views/profile_page.dart';
 import 'package:sarthi_app/views/transit/bus_live_tracking_sheet.dart';
 import 'package:sarthi_app/views/transit/bus_qr_scanner_view.dart';
@@ -24,6 +25,7 @@ class _TransitHomeViewState extends State<TransitHomeView> {
   bool _isRequesting = false;
   final Set<String> _dismissedNoticeRideIds = {};
   final Set<String> _notifiedDestinationTicketIds = {};
+  final Set<String> _notifiedCompletedRideIds = {};
 
   /// Dynamic campus stops derived directly from CampusMapView.campusLocations
   List<String> get _campusStops => CampusMapView.stopNames;
@@ -43,12 +45,30 @@ class _TransitHomeViewState extends State<TransitHomeView> {
     }
     _controller.addListener(_refresh);
     _controller.load();
+    UserNotificationService.initialize();
   }
 
   void _refresh() {
     if (!mounted) return;
     setState(() {});
     _checkBusDestinationReached();
+    _checkEvCartDestinationReached();
+  }
+
+  void _checkEvCartDestinationReached() {
+    for (final ride in _controller.rides) {
+      if (ride.status == 'completed' &&
+          !_notifiedCompletedRideIds.contains(ride.id) &&
+          DateTime.now().difference(ride.createdAt).inMinutes < 180) {
+        _notifiedCompletedRideIds.add(ride.id);
+        HapticFeedback.heavyImpact();
+        UserNotificationService.showDestinationReachedNotification(
+          id: ride.id.hashCode,
+          title: 'Destination Reached!',
+          body: 'You arrived at ${ride.drop}. Thank you for riding with Sarthi!',
+        );
+      }
+    }
   }
 
   void _checkBusDestinationReached() {
@@ -88,6 +108,12 @@ class _TransitHomeViewState extends State<TransitHomeView> {
       if (reached) {
         _notifiedDestinationTicketIds.add(ticket.id);
         HapticFeedback.heavyImpact();
+        UserNotificationService.showDestinationReachedNotification(
+          id: ticket.id.hashCode,
+          title: 'Destination Reached!',
+          body:
+              'Your bus (${matchedBus.route}) has reached your destination: ${ticket.destination}.',
+        );
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
           showDialog<void>(
@@ -347,29 +373,38 @@ class _TransitHomeViewState extends State<TransitHomeView> {
             },
           ),
         ),
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.08),
-                blurRadius: 16,
-                offset: const Offset(0, -4),
-              ),
-            ],
-          ),
-          child: activeRide != null
-              ? _activeRideCard(activeRide)
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (latestNoticeRide != null)
-                      _rideNoticeBanner(latestNoticeRide),
-                    _cartBookingForm(),
-                  ],
+        Flexible(
+          flex: 0,
+          child: Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.58,
+            ),
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.08),
+                  blurRadius: 16,
+                  offset: const Offset(0, -4),
                 ),
+              ],
+            ),
+            child: SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: activeRide != null
+                  ? _activeRideCard(activeRide)
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (latestNoticeRide != null)
+                          _rideNoticeBanner(latestNoticeRide),
+                        _cartBookingForm(),
+                      ],
+                    ),
+            ),
+          ),
         ),
       ],
     );
@@ -596,6 +631,39 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                   ),
                 ],
               ),
+              if (ride.formattedPurpose.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFECFDF5),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFA7F3D0)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.info_outline_rounded,
+                        size: 13,
+                        color: Color(0xFF047857),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'Purpose: ${ride.formattedPurpose}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF065F46),
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -725,6 +793,76 @@ class _TransitHomeViewState extends State<TransitHomeView> {
             if (val != null) _controller.setDrop(val);
           },
         ),
+        const SizedBox(height: 12),
+        // Purpose selector
+        const Text(
+          'Purpose of Ride',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFF374151),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: RideRequest.purposeOptions.map((option) {
+            final isSelected = _controller.selectedPurpose == option;
+            final IconData iconData = option == RideRequest.purposeDisability
+                ? Icons.accessible_rounded
+                : (option == RideRequest.purposeLuggage
+                      ? Icons.luggage_rounded
+                      : Icons.edit_note_rounded);
+            return ChoiceChip(
+              avatar: Icon(
+                iconData,
+                size: 16,
+                color: isSelected ? Colors.white : AppColors.emerald,
+              ),
+              label: Text(
+                option,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: isSelected ? Colors.white : const Color(0xFF1F2937),
+                ),
+              ),
+              selected: isSelected,
+              selectedColor: AppColors.emerald,
+              backgroundColor: const Color(0xFFF3F4F6),
+              showCheckmark: false,
+              onSelected: (_) => _controller.setPurpose(option),
+            );
+          }).toList(),
+        ),
+        if (_controller.selectedPurpose == RideRequest.purposeOther) ...[
+          const SizedBox(height: 8),
+          TextField(
+            onChanged: _controller.setPurposeDetails,
+            textInputAction: TextInputAction.done,
+            style: const TextStyle(fontSize: 13),
+            decoration: InputDecoration(
+              hintText: 'Please mention your reason',
+              hintStyle: const TextStyle(fontSize: 12),
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 10,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(
+                  color: AppColors.emerald,
+                  width: 1.5,
+                ),
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 14),
         // Request button
         ElevatedButton(
@@ -737,11 +875,17 @@ class _TransitHomeViewState extends State<TransitHomeView> {
                     );
                     return;
                   }
+                  final purposeError = _controller.validatePurpose();
+                  if (purposeError != null) {
+                    _showMessage(purposeError);
+                    return;
+                  }
                   setState(() => _isRequesting = true);
                   try {
                     await _controller.requestCart();
                     _showMessage('EV Cart requested successfully!');
                   } catch (e) {
+                    _showMessage(e.toString().replaceAll('Exception: ', ''));
                     debugPrint('Failed to request cart: $e');
                   } finally {
                     if (mounted) setState(() => _isRequesting = false);
