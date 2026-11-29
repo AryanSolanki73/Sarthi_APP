@@ -64,11 +64,8 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
       AdminRole.superAdmin => AdminDashboardScreen(adminProfile: profile),
     };
 
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => targetScreen,
-      ),
-    );
+    Navigator.of(context)
+        .pushReplacement(MaterialPageRoute<void>(builder: (_) => targetScreen));
   }
 
   void _previewDashboard(AdminRole role) {
@@ -104,7 +101,9 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Login successful. Welcome, ${profile.role.displayName}.'),
+          content: Text(
+            'Login successful. Welcome, ${profile.role.displayName}.',
+          ),
           backgroundColor: _green,
         ),
       );
@@ -113,26 +112,19 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
 
       setState(() {
         _errorMessage = switch (e.code) {
-          'admin-not-authorized' =>
-            'Access denied. This account does not have administrator privileges.',
-          'invalid-credential' =>
-            'Invalid email or password.',
-          'user-not-found' =>
-            'No account exists with this email.',
-          'wrong-password' =>
-            'Incorrect password.',
-          'invalid-email' =>
-            'Please enter a valid email address.',
-          'user-disabled' =>
-            'This administrator account has been disabled.',
+          'admin-not-authorized' => 'Access denied. This account does not have administrator privileges.',
+          'invalid-credential' => 'Invalid email or password.',
+          'user-not-found' => 'No account exists with this email.',
+          'wrong-password' => 'Incorrect password.',
+          'invalid-email' => 'Please enter a valid email address.',
+          'user-disabled' => 'This administrator account has been disabled.',
           'too-many-requests' =>
             'Too many failed attempts. Please try again later.',
           'network-request-failed' =>
             'Network error. Check your internet connection.',
           'operation-not-allowed' =>
             'Email/password sign-in is not enabled in Firebase.',
-          _ =>
-            e.message ?? 'Sign-in failed. Please try again.',
+          _ => e.message ?? 'Sign-in failed. Please try again.',
         };
       });
     } catch (_) {
@@ -165,7 +157,9 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Google login successful. Welcome, ${profile.role.displayName}.'),
+          content: Text(
+            'Google login successful. Welcome, ${profile.role.displayName}.',
+          ),
           backgroundColor: _green,
         ),
       );
@@ -174,20 +168,16 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
 
       setState(() {
         _errorMessage = switch (e.code) {
-          'admin-not-authorized' =>
-            'Access denied. This Google account is not an authorized administrator.',
-          'popup-closed-by-user' =>
-            'Google sign-in was cancelled.',
-          'popup-blocked' =>
-            'Your browser blocked the sign-in popup. Allow popups and try again.',
+          'admin-not-authorized' => 'Access denied. This Google account is not an authorized administrator.',
+          'popup-closed-by-user' => 'Google sign-in was cancelled.',
+          'popup-blocked' => 'Your browser blocked the sign-in popup. Allow popups and try again.',
           'account-exists-with-different-credential' =>
             'This email is already registered using another sign-in method.',
           'operation-not-allowed' =>
             'Google sign-in is not enabled in Firebase.',
           'network-request-failed' =>
             'Network error. Check your internet connection.',
-          _ =>
-            e.message ?? 'Google sign-in failed. Please try again.',
+          _ => e.message ?? 'Google sign-in failed. Please try again.',
         };
       });
     } catch (_) {
@@ -401,9 +391,8 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                             return 'Please enter your email';
                           }
 
-                          if (!RegExp(
-                            r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-                          ).hasMatch(email)) {
+                          if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                              .hasMatch(email)) {
                             return 'Please enter a valid email';
                           }
 
@@ -433,9 +422,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
                         ),
-                        autofillHints: const [
-                          AutofillHints.password,
-                        ],
+                        autofillHints: const [AutofillHints.password],
                         onFieldSubmitted: (_) {
                           if (!_isLoading) {
                             _signInWithEmail();
@@ -526,9 +513,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                           decoration: BoxDecoration(
                             color: const Color(0xFFFFF5F5),
                             borderRadius: BorderRadius.circular(11),
-                            border: Border.all(
-                              color: const Color(0xFFFFD8D8),
-                            ),
+                            border: Border.all(color: const Color(0xFFFFD8D8)),
                           ),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -704,7 +689,11 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                           children: [
                             const Row(
                               children: [
-                                Icon(Icons.swap_horiz_rounded, color: _green, size: 16),
+                                Icon(
+                                  Icons.swap_horiz_rounded,
+                                  color: _green,
+                                  size: 16,
+                                ),
                                 SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
@@ -744,7 +733,8 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                                   ),
                                   backgroundColor: const Color(0xFFE8F5E9),
                                   side: BorderSide.none,
-                                  onPressed: () => _previewDashboard(AdminRole.busAdmin),
+                                  onPressed: () =>
+                                      _previewDashboard(AdminRole.busAdmin),
                                 ),
                                 ActionChip(
                                   avatar: const Icon(
@@ -762,7 +752,8 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                                   ),
                                   backgroundColor: const Color(0xFFE6FFFA),
                                   side: BorderSide.none,
-                                  onPressed: () => _previewDashboard(AdminRole.evAdmin),
+                                  onPressed: () =>
+                                      _previewDashboard(AdminRole.evAdmin),
                                 ),
                                 ActionChip(
                                   avatar: const Icon(
@@ -780,7 +771,8 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                                   ),
                                   backgroundColor: _mint,
                                   side: BorderSide.none,
-                                  onPressed: () => _previewDashboard(AdminRole.superAdmin),
+                                  onPressed: () =>
+                                      _previewDashboard(AdminRole.superAdmin),
                                 ),
                               ],
                             ),
