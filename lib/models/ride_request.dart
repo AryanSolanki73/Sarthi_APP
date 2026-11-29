@@ -23,6 +23,11 @@ class RideRequest {
     this.purposeDetails,
     this.assignedCartId,
     this.assignedCartName,
+    this.locationRequested = false,
+    this.locationRequestedAt,
+    this.locationSharingEnabled = false,
+    this.userLat,
+    this.userLng,
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
@@ -37,6 +42,11 @@ class RideRequest {
   final String? purposeDetails;
   final String? assignedCartId;
   final String? assignedCartName;
+  final bool locationRequested;
+  final DateTime? locationRequestedAt;
+  final bool locationSharingEnabled;
+  final double? userLat;
+  final double? userLng;
   final DateTime createdAt;
 
   String get formattedPurpose {
@@ -74,6 +84,13 @@ class RideRequest {
       created = DateTime.now();
     }
 
+    DateTime? locReqAt;
+    if (map['locationRequestedAt'] is Timestamp) {
+      locReqAt = (map['locationRequestedAt'] as Timestamp).toDate();
+    } else if (map['locationRequestedAt'] is String) {
+      locReqAt = DateTime.tryParse(map['locationRequestedAt']);
+    }
+
     return RideRequest(
       id: doc.id,
       pickup: map['pickup'] as String? ?? '',
@@ -86,6 +103,11 @@ class RideRequest {
       purposeDetails: map['purposeDetails'] as String?,
       assignedCartId: map['assignedCartId'] as String?,
       assignedCartName: map['assignedCartName'] as String?,
+      locationRequested: map['locationRequested'] as bool? ?? false,
+      locationRequestedAt: locReqAt,
+      locationSharingEnabled: map['locationSharingEnabled'] as bool? ?? false,
+      userLat: (map['userLat'] as num?)?.toDouble(),
+      userLng: (map['userLng'] as num?)?.toDouble(),
       createdAt: created,
     );
   }

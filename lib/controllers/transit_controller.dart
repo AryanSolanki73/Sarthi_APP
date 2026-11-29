@@ -7,6 +7,7 @@ import 'package:sarthi_app/models/cart_location.dart';
 import 'package:sarthi_app/models/ride_request.dart';
 import 'package:sarthi_app/models/ticket.dart';
 import 'package:sarthi_app/services/transit_service.dart';
+import 'package:sarthi_app/services/user_location_service.dart';
 
 /// Controller for student transit actions: EV Cart hailing, live map tracking,
 /// and City Bus ticket booking powered by Firebase.
@@ -347,7 +348,60 @@ class TransitController extends ChangeNotifier {
   }
 
   /// Cancels an in-progress or pending ride request in Firebase.
+  String? _sharingRideId;
+
+  Future<bool> startSharingRideLocation(String rideId) async {
+    _sharingRideId = rideId;
+    final initial = await UserLocationService.startSharing(
+      onLocationUpdate: (lat, lng) {
+        if (_sharingRideId != rideId) return;
+        _service.updateUserRideLocation(
+          rideId,
+          sharing: true,
+          lat: lat,
+          lng: lng,
+          clearRequest: true,
+        );
+      },
+    );
+    await _service.updateUserRideLocation(
+      rideId,
+      sharing: true,
+      lat: initial?.lat,
+      lng: initial?.lng,
+      clearRequest: true,
+    );
+    notifyListeners();
+    return initial != null;
+  }
+
+  Future<void> stopSharingRideLocation(String rideId) async {
+    if (_sharingRideId == rideId) {
+      _sharingRideId = null;
+    }
+    await UserLocationService.stopSharing();
+    await _service.updateUserRideLocation(
+      rideId,
+      sharing: false,
+      clearRequest: true,
+    );
+    notifyListeners();
+  }
+
+  Future<void> declineLocationRequest(String rideId) async {
+    await _service.updateUserRideLocation(
+      rideId,
+      sharing: false,
+      clearRequest: true,
+    );
+    notifyListeners();
+  }
+
   Future<void> cancelActiveRide(String rideId) async {
+    if (_sharingRideId == rideId) {
+      _sharingRideId = null;
+      await UserLocationService.stopSharing();
+    }
     await _service.cancelRideRequest(rideId);
     final idx = rides.indexWhere((r) => r.id == rideId);
     if (idx != -1) {
@@ -418,6 +472,7 @@ class TransitController extends ChangeNotifier {
     _ridesSub?.cancel();
     _ticketsSub?.cancel();
     _staleCartTimer?.cancel();
+    UserLocationService.stopSharing();
     super.dispose();
   }
 }
