@@ -82,52 +82,85 @@ class BusManagementScreen extends StatelessWidget {
     ),
     searchText: (data, id) =>
         '$id ${data['route'] ?? ''} ${data['registrationNumber'] ?? ''} ${data['driverName'] ?? ''}',
-    rowBuilder: (context, doc) {
-      final bus = Bus.fromDoc(doc);
-      final data = doc.data();
-      final registration = data['registrationNumber']?.toString() ?? bus.registrationNumber;
-      final route = data['route']?.toString() ?? bus.route;
-      final departure = data['departureTime']?.toString() ?? bus.departureTime;
-      final availableSeats = data['availableSeats'] ?? bus.availableSeats;
-      final totalSeats = data['totalSeats'] ?? bus.totalSeats;
-      final driverName = data['driverName']?.toString();
-      final driverPhone = data['driverPhone']?.toString();
+    customListBuilder: (context, filteredDocs) {
+      final grouped = <String, List<QueryDocumentSnapshot<Map<String, dynamic>>>>{};
+      for (final doc in filteredDocs) {
+        final rawReg = (doc.data()['registrationNumber'] ?? doc.id).toString().trim();
+        final key = rawReg.isNotEmpty ? rawReg.toUpperCase() : doc.id;
+        grouped.putIfAbsent(key, () => []).add(doc);
+      }
 
-      return _RecordCard(
-        icon: Icons.directions_bus_outlined,
-        title: registration.isNotEmpty
-            ? registration
-            : 'Registration unavailable',
-        subtitle:
-            '${route.isNotEmpty ? route : 'Route unavailable'} · ${departure.isNotEmpty ? departure : 'Departure unavailable'}',
-        details: availableSeats is num && totalSeats is num
-            ? 'Seats: ${availableSeats.toInt()}/${totalSeats.toInt()} · Driver: ${driverName?.isNotEmpty == true ? '$driverName (${driverPhone ?? 'No phone'})' : 'Unassigned'}'
-            : 'Seats unavailable · Driver: ${driverName ?? 'Unassigned'}',
-        status: data['isActive'] is bool
-            ? (bus.isActive ? 'Active' : 'Inactive')
-            : 'Active',
-        statusGood: bus.isActive,
-        action: OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            visualDensity: VisualDensity.compact,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            side: const BorderSide(color: _green),
-          ),
-          icon: const Icon(Icons.person_add_alt_1_outlined, size: 14, color: _green),
-          label: Text(
-            driverName?.isNotEmpty == true ? 'Reassign Driver' : 'Assign Driver',
-            style: const TextStyle(fontSize: 11, color: _green, fontWeight: FontWeight.w700),
-          ),
-          onPressed: () => _showAssignDriverDialog(
-            context,
-            doc.id,
-            registration,
-            driverName,
-            driverPhone,
-          ),
-        ),
+      return Column(
+        children: grouped.entries.map((entry) {
+          final group = entry.value;
+          final primaryDoc = group.first;
+          final primaryData = primaryDoc.data();
+          final registration = (primaryData['registrationNumber'] ?? primaryDoc.id)
+              .toString()
+              .trim();
+          final bus = Bus.fromDoc(primaryDoc);
+
+          String? driverName;
+          String? driverPhone;
+          int maxSeats = bus.totalSeats;
+          bool anyActive = false;
+          final times = <String>[];
+
+          for (final d in group) {
+            final data = d.data();
+            final dn = (data['driverName'] ?? '').toString().trim();
+            if (driverName == null && dn.isNotEmpty) {
+              driverName = dn;
+              driverPhone = (data['driverPhone'] ?? '').toString().trim();
+            }
+            final ts = (data['totalSeats'] as num?)?.toInt() ?? 0;
+            if (ts > maxSeats) maxSeats = ts;
+            if (data['isActive'] == true) anyActive = true;
+            final dep = (data['departureTime'] ?? '').toString().trim();
+            if (dep.isNotEmpty && !times.contains(dep) && times.length < 3) {
+              times.add(dep);
+            }
+          }
+
+          final tripSummary = group.length == 1
+              ? '1 trip (${times.isNotEmpty ? times.first : bus.route})'
+              : 'Reused across ${group.length} trips${times.isNotEmpty ? ' · ${times.join(', ')}${group.length > 3 ? '...' : ''}' : ''}';
+
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _RecordCard(
+              icon: Icons.directions_bus_outlined,
+              title: registration.isNotEmpty ? registration : 'Registration unavailable',
+              subtitle: tripSummary,
+              details:
+                  'Capacity: $maxSeats seats · Driver: ${driverName?.isNotEmpty == true ? '$driverName (${driverPhone?.isNotEmpty == true ? driverPhone : 'No phone'})' : 'Unassigned'}',
+              status: anyActive ? 'Active' : 'Inactive',
+              statusGood: anyActive,
+              action: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  side: const BorderSide(color: _green),
+                ),
+                icon: const Icon(Icons.person_add_alt_1_outlined, size: 14, color: _green),
+                label: Text(
+                  driverName?.isNotEmpty == true ? 'Reassign Driver' : 'Assign Driver',
+                  style: const TextStyle(fontSize: 11, color: _green, fontWeight: FontWeight.w700),
+                ),
+                onPressed: () => _showAssignDriverDialog(
+                  context,
+                  primaryDoc.id,
+                  registration,
+                  driverName,
+                  driverPhone,
+                ),
+              ),
+            ),
+          );
+        }).toList(),
       );
     },
+    rowBuilder: (context, doc) => const SizedBox.shrink(),
   );
 }
 
@@ -497,6 +530,7 @@ class _AdminFirestoreListScreen extends StatefulWidget {
     this.adminProfile,
     this.actionButton,
     this.docFilter,
+    this.customListBuilder,
   });
 
   final AdminSidebarSection sidebarSection;
@@ -509,6 +543,10 @@ class _AdminFirestoreListScreen extends StatefulWidget {
   final _RecordBuilder rowBuilder;
   final Widget? actionButton;
   final bool Function(Map<String, dynamic>)? docFilter;
+  final Widget Function(
+    BuildContext context,
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> filteredDocs,
+  )? customListBuilder;
 
   @override
   State<_AdminFirestoreListScreen> createState() =>
@@ -718,6 +756,9 @@ class _AdminFirestoreListScreenState extends State<_AdminFirestoreListScreen> {
                               icon: Icons.search_off,
                               message: 'No records match your search.',
                             );
+                          }
+                          if (widget.customListBuilder != null) {
+                            return widget.customListBuilder!(context, filtered);
                           }
                           return Column(
                             children: filtered
@@ -1110,10 +1151,27 @@ class _AssignBusDriverDialogState extends State<_AssignBusDriverDialog> {
       final name = _driverNameController.text.trim();
       final phone = _driverPhoneController.text.trim();
 
-      await FirebaseFirestore.instance.collection('buses').doc(widget.docId).update({
+      final matchingBuses = await FirebaseFirestore.instance
+          .collection('buses')
+          .where('registrationNumber', isEqualTo: widget.registration)
+          .get();
+
+      final batch = FirebaseFirestore.instance.batch();
+      final driverUpdate = {
         'driverName': name.isNotEmpty ? name : null,
         'driverPhone': phone.isNotEmpty ? phone : null,
-      });
+      };
+      if (matchingBuses.docs.isEmpty) {
+        batch.update(
+          FirebaseFirestore.instance.collection('buses').doc(widget.docId),
+          driverUpdate,
+        );
+      } else {
+        for (final doc in matchingBuses.docs) {
+          batch.update(doc.reference, driverUpdate);
+        }
+      }
+      await batch.commit();
 
       if (name.isNotEmpty) {
         // shortcut: links by name, upgrade to driver ID with user management

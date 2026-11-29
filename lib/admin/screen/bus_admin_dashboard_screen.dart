@@ -95,11 +95,20 @@ class _BusAdminDashboardScreenState extends State<BusAdminDashboardScreen> {
     final usersSnap = results[1] as QuerySnapshot<Map<String, dynamic>>?;
     final schedule = results[2] as DayBusSchedule;
 
-    final int? totalBuses = busesSnap?.docs.length;
-    final int? unassignedBuses = busesSnap?.docs.where((d) {
-      final driver = (d.data()['driverName'] ?? '').toString().trim();
-      return driver.isEmpty;
-    }).length;
+    int? totalBuses;
+    int? unassignedBuses;
+    if (busesSnap != null) {
+      final uniqueByReg = <String, bool>{};
+      for (final d in busesSnap.docs) {
+        final rawReg = (d.data()['registrationNumber'] ?? d.id).toString().trim();
+        final key = rawReg.isNotEmpty ? rawReg.toUpperCase() : d.id;
+        final hasDriver =
+            (d.data()['driverName'] ?? '').toString().trim().isNotEmpty;
+        uniqueByReg[key] = (uniqueByReg[key] ?? false) || hasDriver;
+      }
+      totalBuses = uniqueByReg.length;
+      unassignedBuses = uniqueByReg.values.where((has) => !has).length;
+    }
 
     final int? totalBusDrivers = usersSnap?.docs.where((d) {
       final data = d.data();
@@ -816,10 +825,7 @@ class _ActiveBusFleetPanel extends StatelessWidget {
       );
     }
 
-    final stream = FirebaseFirestore.instance
-        .collection('buses')
-        .limit(5)
-        .snapshots();
+    final stream = FirebaseFirestore.instance.collection('buses').snapshots();
 
     return Container(
       decoration: BoxDecoration(
@@ -903,15 +909,23 @@ class _ActiveBusFleetPanel extends StatelessWidget {
                 );
               }
 
+              final grouped = <String, List<QueryDocumentSnapshot<Map<String, dynamic>>>>{};
+              for (final doc in docs) {
+                final rawReg =
+                    (doc.data()['registrationNumber'] ?? doc.id).toString().trim();
+                final key = rawReg.isNotEmpty ? rawReg.toUpperCase() : doc.id;
+                grouped.putIfAbsent(key, () => []).add(doc);
+              }
+
               return Column(
-                children: docs.map((doc) {
-                  final data = doc.data();
-                  final reg = data['registrationNumber']?.toString() ?? doc.id;
-                  final route =
-                      data['route']?.toString() ?? 'Route not specified';
-                  final departure =
-                      data['departureTime']?.toString() ?? '--:--';
-                  final isActive = data['isActive'] == true;
+                children: grouped.entries.take(5).map((entry) {
+                  final group = entry.value;
+                  final data = group.first.data();
+                  final reg = data['registrationNumber']?.toString() ?? group.first.id;
+                  final isActive = group.any((d) => d.data()['isActive'] == true);
+                  final assignedDriver = group
+                      .map((d) => (d.data()['driverName'] ?? '').toString().trim())
+                      .firstWhere((n) => n.isNotEmpty, orElse: () => 'Unassigned');
 
                   return ListTile(
                     dense: true,
@@ -937,7 +951,7 @@ class _ActiveBusFleetPanel extends StatelessWidget {
                       ),
                     ),
                     subtitle: Text(
-                      '$route · Departs: $departure',
+                      'Used on ${group.length} ${group.length == 1 ? 'trip' : 'trips'} · Driver: $assignedDriver',
                       style: const TextStyle(color: _muted, fontSize: 10),
                     ),
                     trailing: Container(
