@@ -234,7 +234,7 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
       context: context,
       builder: (context) => AssignBusToTripDialog(
         trip: trip,
-        onAssign: (selectedReg, totalSeats, driverName, driverPhone) {
+        onAssign: (selectedReg, totalSeats, driverName, driverPhone) async {
           if (_currentSchedule == null) return;
           final updatedTrips = _currentSchedule!.trips.map((t) {
             if (t.id == trip.id) {
@@ -250,7 +250,17 @@ class _BusScheduleScreenState extends State<BusScheduleScreen> {
           }).toList();
           final updated = _currentSchedule!.copyWith(trips: updatedTrips);
           setState(() => _currentSchedule = updated);
-          if (Firebase.apps.isNotEmpty) _service.saveSchedule(updated);
+          if (Firebase.apps.isNotEmpty) {
+            try {
+              await _service.saveSchedule(updated);
+            } catch (e) {
+              _showNotification(
+                'Failed to save assignment to Firestore: $e',
+                isError: true,
+              );
+              return;
+            }
+          }
           final driverSuffix = driverName != null && driverName.isNotEmpty
               ? ' · Driver: $driverName'
               : '';

@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../../models/ride_request.dart';
 import '../auth/admin_auth_service.dart';
 import '../models/admin_role.dart';
 import '../widgets/admin_collapsible_sidebar.dart';
@@ -38,6 +42,9 @@ class _EvAdminDashboardScreenState extends State<EvAdminDashboardScreen> {
   late Future<_EvMetricsData> _metricsFuture;
   late AdminProfile _profile;
   bool _isSidebarCollapsed = false;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _pendingRidesSub;
+  final Set<String> _knownPendingRideIds = <String>{};
+  bool _initializedPendingWatch = false;
 
   void _toggleSidebar() {
     setState(() {
@@ -109,6 +116,68 @@ class _EvAdminDashboardScreenState extends State<EvAdminDashboardScreen> {
           name: 'EV Cart Administrator',
         );
     _metricsFuture = _loadMetrics();
+    _startPendingRideListener();
+  }
+
+  @override
+  void dispose() {
+    _pendingRidesSub?.cancel();
+    super.dispose();
+  }
+
+  void _startPendingRideListener() {
+    final firestore = _firestore;
+    if (firestore == null) return;
+    _pendingRidesSub = firestore
+        .collection('rides')
+        .where('status', isEqualTo: 'pending')
+        .snapshots()
+        .listen((snap) {
+      final currentIds = snap.docs.map((d) => d.id).toSet();
+      if (!_initializedPendingWatch) {
+        _knownPendingRideIds.addAll(currentIds);
+        _initializedPendingWatch = true;
+        return;
+      }
+
+      final newDocs = snap.docs
+          .where((d) => !_knownPendingRideIds.contains(d.id))
+          .toList();
+      _knownPendingRideIds
+        ..clear()
+        ..addAll(currentIds);
+
+      if (newDocs.isNotEmpty && mounted) {
+        SystemSound.play(SystemSoundType.alert);
+        HapticFeedback.heavyImpact();
+        _refresh();
+        final firstDoc = newDocs.first;
+        final ride = RideRequest.fromDoc(firstDoc);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: _evTeal,
+            duration: const Duration(seconds: 6),
+            content: Text(
+              'New EV Cart Request from ${ride.userName}: ${ride.pickup} → ${ride.drop}',
+            ),
+            action: SnackBarAction(
+              label: 'Approve & Assign',
+              textColor: Colors.white,
+              onPressed: () {
+                showDialog<void>(
+                  context: context,
+                  builder: (_) => ApproveAssignRideDialog(
+                    rideId: firstDoc.id,
+                    ride: ride,
+                    onSaved: _refresh,
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+      }
+    }, onError: (_) {});
   }
 
   Future<int?> _safeCount(Query<Map<String, dynamic>>? query) async {
@@ -733,7 +802,10 @@ class _EvOperationsPanels extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final ridesPanel = _RecentRidesPanel(onViewAll: onOpenRides);
+        final ridesPanel = _RecentRidesPanel(
+          onViewAll: onOpenRides,
+          onRefresh: onRefresh,
+        );
         final cartsPanel = _CartFleetPanel(
           onViewAll: onOpenCartLocations,
           onRefresh: onRefresh,
@@ -759,9 +831,13 @@ class _EvOperationsPanels extends StatelessWidget {
 }
 
 class _RecentRidesPanel extends StatelessWidget {
-  const _RecentRidesPanel({required this.onViewAll});
+  const _RecentRidesPanel({
+    required this.onViewAll,
+    required this.onRefresh,
+  });
 
   final VoidCallback onViewAll;
+  final VoidCallback onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -881,6 +957,13 @@ class _RecentRidesPanel extends StatelessWidget {
                   final drop = data['drop']?.toString() ?? 'Drop-off';
                   final status = data['status']?.toString() ?? 'pending';
 
+                  final ride = RideRequest.fromDoc(doc);
+                  final isPending = status.toLowerCase() == 'pending';
+                  final needsCart = isPending ||
+                      (ride.isActive &&
+                          (ride.assignedCartId == null ||
+                              ride.assignedCartId!.isEmpty));
+
                   return ListTile(
                     dense: true,
                     leading: Container(
@@ -907,12 +990,48 @@ class _RecentRidesPanel extends StatelessWidget {
                       ),
                     ),
                     subtitle: Text(
-                      '$pickup → $drop',
+                      '$pickup → $drop${ride.assignedCartName?.isNotEmpty == true ? ' · ${ride.assignedCartName}' : ''}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: _muted, fontSize: 10),
                     ),
-                    trailing: _RideStatusChip(status: status),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _RideStatusChip(status: status),
+                        if (needsCart) ...[
+                          const SizedBox(width: 6),
+                          OutlinedButton(
+                            onPressed: () {
+                              showDialog<void>(
+                                context: context,
+                                builder: (_) => ApproveAssignRideDialog(
+                                  rideId: doc.id,
+                                  ride: ride,
+                                  onSaved: onRefresh,
+                                ),
+                              );
+                            },
+                            style: OutlinedButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              foregroundColor: _evTeal,
+                              side: const BorderSide(color: _evTeal),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                            ),
+                            child: Text(
+                              isPending ? 'Approve' : 'Assign',
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   );
                 }).toList(),
               );

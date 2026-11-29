@@ -59,7 +59,14 @@ class BusScheduleService {
       final updated = schedule.copyWith(lastUpdated: DateTime.now());
       await _scheduleRef!.doc(schedule.dayId).set(updated.toMap());
       final publishState = await _scheduleRef!.doc('active_meta').get();
-      if (publishState.data()?['isWeeklyPublished'] == true) {
+      final isPublished = publishState.data()?['isWeeklyPublished'] == true;
+      final existingDayBuses = _busesRef != null
+          ? await _busesRef!
+              .where('scheduleDayId', isEqualTo: schedule.dayId)
+              .limit(1)
+              .get()
+          : null;
+      if (isPublished || (existingDayBuses?.docs.isNotEmpty ?? false)) {
         await _syncDayToLiveBuses(updated);
       }
     } catch (e) {
@@ -181,7 +188,9 @@ class BusScheduleService {
     'stopsCount': trip.stops.length,
     'speed': '52 km/h',
     'currentStopIndex': 1,
-    if (trip.note != null) 'note': trip.note,
+    'note': ?trip.note,
+    'driverName': ?trip.driverName,
+    'driverPhone': ?trip.driverPhone,
   };
 
   /// Resets a day's schedule back to the official IIT Ropar PDF timetable defaults.

@@ -136,24 +136,70 @@ class BusManagementScreen extends StatelessWidget {
                   'Capacity: $maxSeats seats · Driver: ${driverName?.isNotEmpty == true ? '$driverName (${driverPhone?.isNotEmpty == true ? driverPhone : 'No phone'})' : 'Unassigned'}',
               status: anyActive ? 'Active' : 'Inactive',
               statusGood: anyActive,
-              action: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  side: const BorderSide(color: _green),
-                ),
-                icon: const Icon(Icons.person_add_alt_1_outlined, size: 14, color: _green),
-                label: Text(
-                  driverName?.isNotEmpty == true ? 'Reassign Driver' : 'Assign Driver',
-                  style: const TextStyle(fontSize: 11, color: _green, fontWeight: FontWeight.w700),
-                ),
-                onPressed: () => _showAssignDriverDialog(
-                  context,
-                  primaryDoc.id,
-                  registration,
-                  driverName,
-                  driverPhone,
-                ),
+              action: Wrap(
+                spacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      side: const BorderSide(color: _green),
+                    ),
+                    icon: const Icon(Icons.person_add_alt_1_outlined, size: 14, color: _green),
+                    label: Text(
+                      driverName?.isNotEmpty == true ? 'Reassign Driver' : 'Assign Driver',
+                      style: const TextStyle(fontSize: 11, color: _green, fontWeight: FontWeight.w700),
+                    ),
+                    onPressed: () => _showAssignDriverDialog(
+                      context,
+                      primaryDoc.id,
+                      registration,
+                      driverName,
+                      driverPhone,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Edit bus info',
+                    icon: const Icon(Icons.edit_outlined, size: 18, color: _green),
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => _EditBusDialog(
+                        docId: primaryDoc.id,
+                        registration: registration,
+                        totalSeats: maxSeats,
+                        isActive: anyActive,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Delete bus',
+                    icon: const Icon(Icons.delete_outline, size: 18, color: Color(0xFFC62828)),
+                    onPressed: () => _confirmAndDelete(
+                      context,
+                      title: 'Delete Bus $registration?',
+                      message:
+                          'This removes all $registration fleet records (${group.length} ${group.length == 1 ? 'entry' : 'entries'}) from Firestore.',
+                      onDelete: () async {
+                        final matching = await FirebaseFirestore.instance
+                            .collection('buses')
+                            .where('registrationNumber', isEqualTo: registration)
+                            .get();
+                        final batch = FirebaseFirestore.instance.batch();
+                        if (matching.docs.isEmpty) {
+                          batch.delete(
+                            FirebaseFirestore.instance.collection('buses').doc(primaryDoc.id),
+                          );
+                        } else {
+                          for (final d in matching.docs) {
+                            batch.delete(d.reference);
+                          }
+                        }
+                        await batch.commit();
+                      },
+                    ),
+                  ),
+                ],
               ),
             ),
           );
@@ -251,24 +297,56 @@ class CartLocationManagementScreen extends StatelessWidget {
             'Battery: $battery% · Pilot: ${driverName?.isNotEmpty == true ? driverName : 'Unassigned'} · Online: ${driverOnline ? 'Yes' : 'No'}${data['updatedAt'] == null ? '' : ' · Updated ${_storedDate(data['updatedAt'])}'}',
         status: cart.isOnline ? 'Active' : 'Offline',
         statusGood: cart.isOnline,
-        action: OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            visualDensity: VisualDensity.compact,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            side: const BorderSide(color: Color(0xFF0F766E)),
-          ),
-          icon: const Icon(Icons.schedule_rounded, size: 14, color: Color(0xFF0F766E)),
-          label: Text(
-            driverName?.isNotEmpty == true ? 'Assign Shift' : 'Assign Driver & Shift',
-            style: const TextStyle(fontSize: 11, color: Color(0xFF0F766E), fontWeight: FontWeight.w700),
-          ),
-          onPressed: () => _showAssignShiftDialog(
-            context,
-            doc.id,
-            name,
-            driverName,
-            driverShift,
-          ),
+        action: Wrap(
+          spacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                side: const BorderSide(color: Color(0xFF0F766E)),
+              ),
+              icon: const Icon(Icons.schedule_rounded, size: 14, color: Color(0xFF0F766E)),
+              label: Text(
+                driverName?.isNotEmpty == true ? 'Assign Shift' : 'Assign Driver & Shift',
+                style: const TextStyle(fontSize: 11, color: Color(0xFF0F766E), fontWeight: FontWeight.w700),
+              ),
+              onPressed: () => _showAssignShiftDialog(
+                context,
+                doc.id,
+                name,
+                driverName,
+                driverShift,
+              ),
+            ),
+            IconButton(
+              tooltip: 'Edit cart info',
+              icon: const Icon(Icons.edit_outlined, size: 18, color: Color(0xFF0F766E)),
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => _EditCartDialog(
+                  docId: doc.id,
+                  name: name,
+                  batteryLevel: (battery is num) ? battery.toInt() : 100,
+                  driverOnline: driverOnline,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Delete cart',
+              icon: const Icon(Icons.delete_outline, size: 18, color: Color(0xFFC62828)),
+              onPressed: () => _confirmAndDelete(
+                context,
+                title: 'Delete EV Cart "$name"?',
+                message: 'This removes the cart from Firestore locations.',
+                onDelete: () => FirebaseFirestore.instance
+                    .collection('locations')
+                    .doc(doc.id)
+                    .delete(),
+              ),
+            ),
+          ],
         ),
       );
     },
@@ -403,29 +481,63 @@ class DriverManagementScreen extends StatelessWidget {
           details: 'Assigned: ${vehicle?.isNotEmpty == true ? vehicle : 'Unassigned'} · Shift: $shift',
           status: status,
           statusGood: isActive,
-          action: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              side: BorderSide(color: isEv ? const Color(0xFF0F766E) : _green),
-            ),
-            icon: Icon(Icons.edit_calendar_rounded, size: 14, color: isEv ? const Color(0xFF0F766E) : _green),
-            label: Text(
-              vehicle?.isNotEmpty == true ? 'Update Shift' : 'Assign Vehicle & Shift',
-              style: TextStyle(
-                fontSize: 11,
-                color: isEv ? const Color(0xFF0F766E) : _green,
-                fontWeight: FontWeight.w700,
+          action: Wrap(
+            spacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  side: BorderSide(color: isEv ? const Color(0xFF0F766E) : _green),
+                ),
+                icon: Icon(Icons.edit_calendar_rounded, size: 14, color: isEv ? const Color(0xFF0F766E) : _green),
+                label: Text(
+                  vehicle?.isNotEmpty == true ? 'Update Shift' : 'Assign Vehicle & Shift',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: isEv ? const Color(0xFF0F766E) : _green,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                onPressed: () => _showAssignVehicleDialog(
+                  context,
+                  doc.id,
+                  name,
+                  serviceType,
+                  vehicle,
+                  shift,
+                ),
               ),
-            ),
-            onPressed: () => _showAssignVehicleDialog(
-              context,
-              doc.id,
-              name,
-              serviceType,
-              vehicle,
-              shift,
-            ),
+              IconButton(
+                tooltip: 'Edit driver info',
+                icon: Icon(Icons.edit_outlined, size: 18, color: isEv ? const Color(0xFF0F766E) : _green),
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => _EditDriverDialog(
+                    docId: doc.id,
+                    name: name,
+                    phone: phone == 'No phone' ? '' : phone,
+                    licenseNumber: license == 'N/A' ? '' : license,
+                    driverType: driverType,
+                    status: status,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Delete driver',
+                icon: const Icon(Icons.delete_outline, size: 18, color: Color(0xFFC62828)),
+                onPressed: () => _confirmAndDelete(
+                  context,
+                  title: 'Delete Driver "$name"?',
+                  message: 'This removes the driver profile from Firestore users.',
+                  onDelete: () => FirebaseFirestore.instance
+                      .collection('users')
+                      .doc(doc.id)
+                      .delete(),
+                ),
+              ),
+            ],
           ),
         );
       },
@@ -438,12 +550,33 @@ class RideManagementScreen extends StatelessWidget {
 
   final AdminProfile? adminProfile;
 
+  Future<void> _rejectRide(BuildContext context, String rideId) async {
+    if (Firebase.apps.isEmpty) return;
+    try {
+      await FirebaseFirestore.instance.collection('rides').doc(rideId).update({
+        'status': 'rejected',
+        'rejectedAt': FieldValue.serverTimestamp(),
+      });
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Ride request rejected.')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to reject ride: $e')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) => _AdminFirestoreListScreen(
     sidebarSection: AdminSidebarSection.rides,
     adminProfile: adminProfile,
     title: 'Rides & bookings',
-    subtitle: 'Ride requests from all users in the rides collection',
+    subtitle: 'Approve student EV cart requests, assign carts, and notify drivers',
     collection: 'rides',
     searchHint: 'Search student, pickup, drop-off, or status...',
     searchText: (data, id) =>
@@ -452,17 +585,59 @@ class RideManagementScreen extends StatelessWidget {
       final ride = RideRequest.fromDoc(doc);
       final data = doc.data();
       final assigned = ride.assignedCartName ?? ride.assignedCartId;
+      final driverName = (data['assignedDriverName'] ?? '').toString().trim();
+      final isPending = ride.status == 'pending';
+      final canAssign = isPending || (ride.isActive && (assigned == null || assigned.isEmpty));
+
       return _RecordCard(
         icon: Icons.route_outlined,
         title: '${ride.pickup} → ${ride.drop}',
         subtitle:
             '${data['userName'] ?? 'Student name unavailable'}${data['userEmail'] == null || data['userEmail'].toString().isEmpty ? '' : ' · ${data['userEmail']}'}',
         details:
-            'Requested ${_storedDate(doc.data()['createdAt'])}${assigned == null || assigned.isEmpty ? '' : ' · Cart: $assigned'}',
+            'Requested ${_storedDate(doc.data()['createdAt'])}${assigned == null || assigned.isEmpty ? '' : ' · Cart: $assigned'}${driverName.isEmpty ? '' : ' · Driver: $driverName'}',
         status: data['status']?.toString() ?? 'Status unavailable',
         statusGood:
             data['status'] is String &&
             (ride.isActive || ride.status == 'completed'),
+        action: canAssign
+            ? Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  if (isPending)
+                    TextButton(
+                      onPressed: () => _rejectRide(context, doc.id),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        foregroundColor: const Color(0xFFC62828),
+                      ),
+                      child: const Text('Reject', style: TextStyle(fontSize: 11)),
+                    ),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF0F766E),
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    ),
+                    icon: const Icon(Icons.check_circle_outline, size: 14),
+                    label: Text(
+                      isPending ? 'Approve & Assign' : 'Assign Cart',
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                    ),
+                    onPressed: () {
+                      showDialog<void>(
+                        context: context,
+                        builder: (_) => ApproveAssignRideDialog(
+                          rideId: doc.id,
+                          ride: ride,
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              )
+            : null,
       );
     },
   );
@@ -1173,6 +1348,38 @@ class _AssignBusDriverDialogState extends State<_AssignBusDriverDialog> {
       }
       await batch.commit();
 
+      // Sync driver onto any bus_schedules trips using this registrationNumber
+      final schedulesSnap = await FirebaseFirestore.instance
+          .collection('bus_schedules')
+          .get();
+      for (final schedDoc in schedulesSnap.docs) {
+        if (schedDoc.id == 'active_meta') continue;
+        final tripsRaw = schedDoc.data()['trips'];
+        if (tripsRaw is! List) continue;
+        bool changed = false;
+        final updatedTrips = tripsRaw.map((item) {
+          final tripMap = Map<String, dynamic>.from(item as Map);
+          if ((tripMap['registrationNumber'] ?? '').toString().trim().toUpperCase() ==
+              widget.registration.trim().toUpperCase()) {
+            changed = true;
+            if (name.isNotEmpty) {
+              tripMap['driverName'] = name;
+            } else {
+              tripMap.remove('driverName');
+            }
+            if (phone.isNotEmpty) {
+              tripMap['driverPhone'] = phone;
+            } else {
+              tripMap.remove('driverPhone');
+            }
+          }
+          return tripMap;
+        }).toList();
+        if (changed) {
+          await schedDoc.reference.update({'trips': updatedTrips});
+        }
+      }
+
       if (name.isNotEmpty) {
         // shortcut: links by name, upgrade to driver ID with user management
         final query = await FirebaseFirestore.instance
@@ -1587,12 +1794,16 @@ class _AddDriverDialogState extends State<_AddDriverDialog> {
     super.dispose();
   }
 
-  Future<String?> _provisionAuthAccount({
+  Future<String?> _provisionAuthAndProfile({
     required String email,
     required String password,
     required String name,
+    required Map<String, dynamic> driverPayload,
   }) async {
-    // Use a temporary secondary FirebaseApp so the active admin stays signed in.
+    // Use a temporary secondary FirebaseApp so:
+    // 1. The active admin stays signed in.
+    // 2. Writing `users/{uid}` is authenticated as the new user (`request.auth.uid == uid`),
+    //    which satisfies standard Firestore `users` security rules.
     final secondaryApp = await Firebase.initializeApp(
       name: 'DriverProvision_${DateTime.now().millisecondsSinceEpoch}',
       options: Firebase.app().options,
@@ -1604,7 +1815,15 @@ class _AddDriverDialogState extends State<_AddDriverDialog> {
         password: password,
       );
       await cred.user?.updateDisplayName(name);
-      return cred.user?.uid;
+      final uid = cred.user?.uid;
+      if (uid != null) {
+        final secondaryFirestore = FirebaseFirestore.instanceFor(app: secondaryApp);
+        await secondaryFirestore.collection('users').doc(uid).set({
+          ...driverPayload,
+          'uid': uid,
+        }, SetOptions(merge: true));
+      }
+      return uid;
     } finally {
       await secondaryApp.delete();
     }
@@ -1625,16 +1844,9 @@ class _AddDriverDialogState extends State<_AddDriverDialog> {
       final phone = _phoneController.text.trim();
       final license = _licenseController.text.trim();
 
-      final uid = await _provisionAuthAccount(
-        email: email,
-        password: password,
-        name: name,
-      );
-
       final driverRole = _serviceType == 'ev' ? 'ev_driver' : 'bus_driver';
       final driverType = _serviceType == 'ev' ? 'cart' : 'bus';
-      final driverPayload = {
-        'uid': ?uid,
+      final driverPayload = <String, dynamic>{
         'name': name,
         'email': email,
         'phone': phone,
@@ -1649,19 +1861,21 @@ class _AddDriverDialogState extends State<_AddDriverDialog> {
         'createdAt': FieldValue.serverTimestamp(),
       };
 
-      if (uid != null) {
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(uid)
-            .set(driverPayload, SetOptions(merge: true));
-      } else {
+      final uid = await _provisionAuthAndProfile(
+        email: email,
+        password: password,
+        name: name,
+        driverPayload: driverPayload,
+      );
+
+      if (uid == null) {
         await FirebaseFirestore.instance.collection('users').add(driverPayload);
       }
 
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Driver $name ($email) created and registered.')),
+          SnackBar(content: Text('Driver $name ($email) created and saved to Firestore.')),
         );
       }
     } on FirebaseAuthException catch (e) {
@@ -1669,6 +1883,13 @@ class _AddDriverDialogState extends State<_AddDriverDialog> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(e.message ?? 'Failed to create driver login (${e.code}).')),
         );
+      }
+    } on FirebaseException catch (e) {
+      if (mounted) {
+        final msg = e.code == 'permission-denied'
+            ? 'Firestore permission denied. Ensure you are signed in as an authorized Firebase Admin and `users` rules allow creating driver profiles.'
+            : (e.message ?? 'Firestore error (${e.code}).');
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
       }
     } catch (e) {
       if (mounted) {
@@ -2155,6 +2376,243 @@ class _BusPickerDropdownState extends State<BusPickerDropdown> {
   }
 }
 
+/// Dialog for EV Admin to approve a student's EV cart request, assign a cart & driver,
+/// and notify the assigned driver in Firestore.
+class ApproveAssignRideDialog extends StatefulWidget {
+  const ApproveAssignRideDialog({
+    super.key,
+    required this.rideId,
+    required this.ride,
+    this.onSaved,
+  });
+
+  final String rideId;
+  final RideRequest ride;
+  final VoidCallback? onSaved;
+
+  @override
+  State<ApproveAssignRideDialog> createState() => _ApproveAssignRideDialogState();
+}
+
+class _ApproveAssignRideDialogState extends State<ApproveAssignRideDialog> {
+  List<Map<String, String>> _carts = const [];
+  String? _selectedCartId;
+  String? _selectedCartName;
+  String? _selectedDriverName;
+  bool _loadingCarts = false;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedCartId = widget.ride.assignedCartId;
+    _selectedCartName = widget.ride.assignedCartName;
+    _loadCarts();
+  }
+
+  Future<void> _loadCarts() async {
+    if (Firebase.apps.isEmpty) return;
+    setState(() => _loadingCarts = true);
+    try {
+      final snap = await FirebaseFirestore.instance.collection('locations').get();
+      final list = <Map<String, String>>[];
+      for (final doc in snap.docs) {
+        final data = doc.data();
+        final name = (data['name'] ?? doc.id).toString().trim();
+        final driver = (data['driverName'] ?? '').toString().trim();
+        final online = data['driverOnline'] == true;
+        list.add({
+          'id': doc.id,
+          'name': name,
+          'driver': driver,
+          'online': online ? 'Online' : 'Offline',
+        });
+      }
+      if (mounted) {
+        setState(() {
+          _carts = list;
+          _loadingCarts = false;
+          if (_selectedCartId == null && list.isNotEmpty) {
+            _selectedCartId = list.first['id'];
+            _selectedCartName = list.first['name'];
+            final d = list.first['driver'] ?? '';
+            if (d.isNotEmpty) _selectedDriverName = d;
+          }
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loadingCarts = false);
+    }
+  }
+
+  Future<void> _approveAndAssign() async {
+    if (_selectedCartId == null || _selectedCartId!.isEmpty) return;
+    if (Firebase.apps.isEmpty) {
+      Navigator.of(context).pop();
+      return;
+    }
+
+    setState(() => _saving = true);
+    try {
+      final cartName = _selectedCartName ?? _selectedCartId!;
+      final driverName = _selectedDriverName?.trim() ?? '';
+      final firestore = FirebaseFirestore.instance;
+
+      await firestore.collection('rides').doc(widget.rideId).update({
+        'status': 'accepted',
+        'assignedCartId': _selectedCartId,
+        'assignedCartName': cartName,
+        if (driverName.isNotEmpty) 'assignedDriverName': driverName,
+        'driverNotified': true,
+        'approvedAt': FieldValue.serverTimestamp(),
+      });
+
+      final notificationText =
+          'New EV ride assigned: ${widget.ride.pickup} → ${widget.ride.drop} (${widget.ride.userName})';
+
+      await firestore.collection('locations').doc(_selectedCartId).update({
+        if (driverName.isNotEmpty) 'driverName': driverName,
+        'assignedRideId': widget.rideId,
+        'lastRideNotification': notificationText,
+        'lastNotifiedAt': FieldValue.serverTimestamp(),
+      });
+
+      // Also create a notification record for the assigned driver (non-blocking).
+      try {
+        await firestore.collection('notifications').add({
+          'recipientRole': 'ev_driver',
+          'recipientName': driverName.isNotEmpty ? driverName : null,
+          'cartId': _selectedCartId,
+          'cartName': cartName,
+          'rideId': widget.rideId,
+          'title': 'New EV Cart Ride Assigned',
+          'body': notificationText,
+          'read': false,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      } catch (_) {}
+
+      if (mounted) {
+        widget.onSaved?.call();
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFF0F766E),
+            content: Text(
+              'Approved ride & assigned $cartName${driverName.isNotEmpty ? ' (Driver: $driverName notified)' : ''}.',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to approve & assign ride: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Approve & Assign EV Cart'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${widget.ride.pickup} → ${widget.ride.drop}',
+                style: const TextStyle(fontWeight: FontWeight.w700, color: _ink),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Student: ${widget.ride.userName}',
+                style: const TextStyle(fontSize: 12, color: _muted),
+              ),
+              if (widget.ride.formattedPurpose.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  'Purpose: ${widget.ride.formattedPurpose}',
+                  style: const TextStyle(fontSize: 11, color: Color(0xFFA96508)),
+                ),
+              ],
+              const SizedBox(height: 16),
+              if (_loadingCarts)
+                const LinearProgressIndicator(minHeight: 2)
+              else
+                DropdownButtonFormField<String>(
+                  initialValue: _selectedCartId,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: 'Select EV Cart *',
+                    hintText: _carts.isEmpty
+                        ? 'No EV carts found in locations'
+                        : 'Choose an EV cart',
+                  ),
+                  items: _carts.map((c) {
+                    final d = c['driver'] ?? '';
+                    final label = d.isNotEmpty
+                        ? '${c['name']} · $d (${c['online']})'
+                        : '${c['name']} · Unassigned (${c['online']})';
+                    return DropdownMenuItem(
+                      value: c['id'],
+                      child: Text(
+                        label,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: _carts.isEmpty
+                      ? null
+                      : (id) {
+                          if (id == null) return;
+                          final match = _carts.where((c) => c['id'] == id).firstOrNull;
+                          setState(() {
+                            _selectedCartId = id;
+                            _selectedCartName = match?['name'];
+                            final d = match?['driver'] ?? '';
+                            if (d.isNotEmpty) _selectedDriverName = d;
+                          });
+                        },
+                ),
+              const SizedBox(height: 12),
+              DriverPickerDropdown(
+                key: ValueKey('ride_driver_${_selectedDriverName ?? ''}'),
+                driverType: 'cart',
+                initialName: _selectedDriverName,
+                labelText: 'Notify Cart Driver',
+                onSelected: (name, _) {
+                  _selectedDriverName = name;
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0F766E)),
+          onPressed: (_saving || _selectedCartId == null) ? null : _approveAndAssign,
+          child: _saving
+              ? const CircularProgressIndicator(color: Colors.white)
+              : const Text('Approve & Assign Cart'),
+        ),
+      ],
+    );
+  }
+}
+
 String _firestoreError(Object? error) {
   if (error is FirebaseException) {
     if (error.code == 'permission-denied' || error.code == 'unauthenticated') {
@@ -2182,4 +2640,443 @@ String _storedDate(Object? value) {
     if (parsed != null) return _formatDate(parsed);
   }
   return 'timestamp unavailable';
+}
+
+Future<void> _confirmAndDelete(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required Future<void> Function() onDelete,
+}) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: const Color(0xFFC62828)),
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: const Text('Delete'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || Firebase.apps.isEmpty) return;
+  try {
+    await onDelete();
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Deleted from Firestore.')),
+      );
+    }
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Delete failed: $e')),
+      );
+    }
+  }
+}
+
+class _EditBusDialog extends StatefulWidget {
+  const _EditBusDialog({
+    required this.docId,
+    required this.registration,
+    required this.totalSeats,
+    required this.isActive,
+  });
+
+  final String docId;
+  final String registration;
+  final int totalSeats;
+  final bool isActive;
+
+  @override
+  State<_EditBusDialog> createState() => _EditBusDialogState();
+}
+
+class _EditBusDialogState extends State<_EditBusDialog> {
+  late final TextEditingController _regController;
+  late final TextEditingController _seatsController;
+  late bool _isActive;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _regController = TextEditingController(text: widget.registration);
+    _seatsController = TextEditingController(text: widget.totalSeats.toString());
+    _isActive = widget.isActive;
+  }
+
+  @override
+  void dispose() {
+    _regController.dispose();
+    _seatsController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final newReg = _regController.text.trim();
+    final seats = int.tryParse(_seatsController.text.trim()) ?? widget.totalSeats;
+    if (newReg.isEmpty) return;
+    if (Firebase.apps.isEmpty) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      final matching = await FirebaseFirestore.instance
+          .collection('buses')
+          .where('registrationNumber', isEqualTo: widget.registration)
+          .get();
+      final batch = FirebaseFirestore.instance.batch();
+      final updateData = {
+        'registrationNumber': newReg,
+        'totalSeats': seats,
+        'isActive': _isActive,
+      };
+      if (matching.docs.isEmpty) {
+        batch.update(
+          FirebaseFirestore.instance.collection('buses').doc(widget.docId),
+          updateData,
+        );
+      } else {
+        for (final doc in matching.docs) {
+          batch.update(doc.reference, updateData);
+        }
+      }
+      await batch.commit();
+      if (mounted) {
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Updated bus $newReg in Firestore.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to update bus: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Edit Bus: ${widget.registration}'),
+      content: SizedBox(
+        width: 380,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _regController,
+              decoration: const InputDecoration(labelText: 'Registration Number *'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _seatsController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Total Seats *'),
+            ),
+            const SizedBox(height: 12),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Bus Active in Service', style: TextStyle(fontSize: 13)),
+              value: _isActive,
+              activeThumbColor: _green,
+              onChanged: (v) => setState(() => _isActive = v),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: _green),
+          onPressed: _saving ? null : _save,
+          child: _saving ? const CircularProgressIndicator(color: Colors.white) : const Text('Save Bus'),
+        ),
+      ],
+    );
+  }
+}
+
+class _EditCartDialog extends StatefulWidget {
+  const _EditCartDialog({
+    required this.docId,
+    required this.name,
+    required this.batteryLevel,
+    required this.driverOnline,
+  });
+
+  final String docId;
+  final String name;
+  final int batteryLevel;
+  final bool driverOnline;
+
+  @override
+  State<_EditCartDialog> createState() => _EditCartDialogState();
+}
+
+class _EditCartDialogState extends State<_EditCartDialog> {
+  late final TextEditingController _nameController;
+  late final TextEditingController _batteryController;
+  late bool _online;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.name);
+    _batteryController = TextEditingController(text: widget.batteryLevel.toString());
+    _online = widget.driverOnline;
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _batteryController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final newName = _nameController.text.trim();
+    final battery = (int.tryParse(_batteryController.text.trim()) ?? widget.batteryLevel).clamp(0, 100);
+    if (newName.isEmpty) return;
+    if (Firebase.apps.isEmpty) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await FirebaseFirestore.instance.collection('locations').doc(widget.docId).update({
+        'name': newName,
+        'batteryLevel': battery,
+        'driverOnline': _online,
+        'status': _online ? 'active' : 'offline',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) {
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Updated cart $newName in Firestore.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to update cart: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Edit Cart: ${widget.name}'),
+      content: SizedBox(
+        width: 380,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _nameController,
+              decoration: const InputDecoration(labelText: 'Cart Name *'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _batteryController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Battery Level (%) *'),
+            ),
+            const SizedBox(height: 12),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Cart Active / Online', style: TextStyle(fontSize: 13)),
+              value: _online,
+              activeThumbColor: const Color(0xFF0F766E),
+              onChanged: (v) => setState(() => _online = v),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0F766E)),
+          onPressed: _saving ? null : _save,
+          child: _saving ? const CircularProgressIndicator(color: Colors.white) : const Text('Save Cart'),
+        ),
+      ],
+    );
+  }
+}
+
+class _EditDriverDialog extends StatefulWidget {
+  const _EditDriverDialog({
+    required this.docId,
+    required this.name,
+    required this.phone,
+    required this.licenseNumber,
+    required this.driverType,
+    required this.status,
+  });
+
+  final String docId;
+  final String name;
+  final String phone;
+  final String licenseNumber;
+  final String driverType;
+  final String status;
+
+  @override
+  State<_EditDriverDialog> createState() => _EditDriverDialogState();
+}
+
+class _EditDriverDialogState extends State<_EditDriverDialog> {
+  late final TextEditingController _nameController;
+  late final TextEditingController _phoneController;
+  late final TextEditingController _licenseController;
+  late String _driverType;
+  late String _status;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.name);
+    _phoneController = TextEditingController(text: widget.phone);
+    _licenseController = TextEditingController(text: widget.licenseNumber);
+    _driverType = widget.driverType == 'cart' ? 'cart' : 'bus';
+    _status = widget.status;
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _phoneController.dispose();
+    _licenseController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final name = _nameController.text.trim();
+    final phone = _phoneController.text.trim();
+    final license = _licenseController.text.trim();
+    if (name.isEmpty) return;
+    if (Firebase.apps.isEmpty) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      final isCart = _driverType == 'cart';
+      await FirebaseFirestore.instance.collection('users').doc(widget.docId).update({
+        'name': name,
+        'phone': phone,
+        'licenseNumber': license.isNotEmpty ? license : null,
+        'driverType': _driverType,
+        'serviceType': isCart ? 'ev' : 'bus',
+        'role': isCart ? 'ev_driver' : 'bus_driver',
+        'status': _status,
+      });
+      if (mounted) {
+        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Updated driver $name in Firestore.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to update driver: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Edit Driver: ${widget.name}'),
+      content: SizedBox(
+        width: 400,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'bus', label: Text('Bus Driver')),
+                  ButtonSegment(value: 'cart', label: Text('Cart Driver')),
+                ],
+                selected: {_driverType},
+                onSelectionChanged: (set) => setState(() => _driverType = set.first),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _nameController,
+                decoration: const InputDecoration(labelText: 'Full Name *'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _phoneController,
+                decoration: const InputDecoration(labelText: 'Phone Number *'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _licenseController,
+                decoration: const InputDecoration(labelText: 'Driving License No.'),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: const ['Active', 'Off-duty', 'Inactive'].contains(_status)
+                    ? _status
+                    : 'Active',
+                decoration: const InputDecoration(labelText: 'Status'),
+                items: const [
+                  DropdownMenuItem(value: 'Active', child: Text('Active')),
+                  DropdownMenuItem(value: 'Off-duty', child: Text('Off Duty')),
+                  DropdownMenuItem(value: 'Inactive', child: Text('Inactive')),
+                ],
+                onChanged: (v) => setState(() => _status = v ?? _status),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: _green),
+          onPressed: _saving ? null : _save,
+          child: _saving ? const CircularProgressIndicator(color: Colors.white) : const Text('Save Driver'),
+        ),
+      ],
+    );
+  }
 }

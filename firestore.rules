@@ -1,0 +1,72 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdminRole(role) {
+      return role in ['admin', 'super_admin', 'bus_admin', 'ev_admin', 'bus', 'ev'];
+    }
+
+    function isAdmin() {
+      let adminPath = /databases/$(database)/documents/admins/$(request.auth.uid);
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      return isAuthenticated() && (
+        (exists(adminPath)
+          && get(adminPath).data.active != false
+          && isAdminRole(get(adminPath).data.role))
+        ||
+        (exists(userPath)
+          && get(userPath).data.active != false
+          && isAdminRole(get(userPath).data.role))
+      );
+    }
+
+    // User & driver profiles: authenticated users can read; self or admin can write.
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
+    }
+
+    // Bus fleet and live schedule buses.
+    match /buses/{busId} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated();
+    }
+
+    // Admin schedule documents and publication metadata.
+    match /bus_schedules/{scheduleId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    // Live campus cart locations.
+    match /locations/{locationId} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated();
+    }
+
+    // Ride requests.
+    match /rides/{rideId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    // Tickets.
+    match /tickets/{ticketId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    // Driver & ride assignment notifications.
+    match /notifications/{notificationId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    // Admin records: each user can read their own record; client writes are denied.
+    match /admins/{userID} {
+      allow get: if isAuthenticated() && request.auth.uid == userID;
+      allow list, create, update, delete: if false;
+    }
+  }
+}

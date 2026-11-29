@@ -600,6 +600,7 @@ class _BusDashboardContent extends StatelessWidget {
                         builder: (ctx) => AssignBusToTripDialog(
                           trip: trip,
                           onAssign: (reg, seats, driverName, driverPhone) async {
+                            final messenger = ScaffoldMessenger.of(context);
                             final updatedTrips = data.todaySchedule.trips.map((t) {
                               if (t.id == trip.id) {
                                 return t.copyWith(
@@ -616,7 +617,36 @@ class _BusDashboardContent extends StatelessWidget {
                               trips: updatedTrips,
                             );
                             if (Firebase.apps.isNotEmpty) {
-                              await BusScheduleService().saveSchedule(updated);
+                              try {
+                                await BusScheduleService().saveSchedule(updated);
+                                if (driverName != null && driverName.isNotEmpty) {
+                                  final userQ = await FirebaseFirestore.instance
+                                      .collection('users')
+                                      .where('name', isEqualTo: driverName)
+                                      .limit(1)
+                                      .get();
+                                  if (userQ.docs.isNotEmpty) {
+                                    await userQ.docs.first.reference.update({
+                                      'assignedVehicle': reg,
+                                    });
+                                  }
+                                }
+                                messenger.showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      'Saved $reg${driverName?.isNotEmpty == true ? ' ($driverName)' : ''} to Firestore.',
+                                    ),
+                                    backgroundColor: _busGreen,
+                                  ),
+                                );
+                              } catch (e) {
+                                messenger.showSnackBar(
+                                  SnackBar(
+                                    content: Text('Failed to save to Firestore: $e'),
+                                    backgroundColor: const Color(0xFFBA1A1A),
+                                  ),
+                                );
+                              }
                             }
                             onRefresh();
                           },
