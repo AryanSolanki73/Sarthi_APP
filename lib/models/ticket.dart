@@ -32,6 +32,8 @@ class Ticket {
   final DateTime bookedAt;
 
   bool get isConfirmed => isUsed || status == 'Used';
+  bool get isCancelled => status.toLowerCase() == 'cancelled';
+  bool get isActive => !isConfirmed && !isCancelled;
 
   factory Ticket.fromDoc(DocumentSnapshot doc) {
     final map = doc.data() as Map<String, dynamic>? ?? {};
