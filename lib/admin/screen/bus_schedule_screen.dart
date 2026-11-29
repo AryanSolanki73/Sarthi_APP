@@ -1629,61 +1629,19 @@ class _TripEditorDialogState extends State<_TripEditorDialog> {
                           ],
                         ),
                         const SizedBox(height: 12),
-                        const Text(
-                          'Assign Bus from Fleet:',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: _muted,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children:
-                              [
-                                {'reg': 'PB-12-Bus-01', 'seats': 35},
-                                {'reg': 'PB-12-Bus-02', 'seats': 35},
-                                {'reg': 'PB-12-Bus-03', 'seats': 35},
-                                {'reg': 'PB-12-Bus-04', 'seats': 40},
-                                {'reg': 'PB-12-Bus-05', 'seats': 35},
-                              ].map((b) {
-                                final reg = b['reg'] as String;
-                                final seats = b['seats'] as int;
-                                final isSel = _regController.text.trim() == reg;
-                                return ChoiceChip(
-                                  label: Text(
-                                    reg,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: isSel ? Colors.white : _ink,
-                                    ),
-                                  ),
-                                  selected: isSel,
-                                  selectedColor: _green,
-                                  onSelected: (val) {
-                                    if (val) {
-                                      setState(() {
-                                        _regController.text = reg;
-                                        _seatsController.text = seats
-                                            .toString();
-                                      });
-                                    }
-                                  },
-                                );
-                              }).toList(),
-                        ),
-                        const SizedBox(height: 12),
                         Row(
                           children: [
                             Expanded(
-                              child: TextFormField(
-                                controller: _regController,
-                                decoration: const InputDecoration(
-                                  labelText:
-                                      'Bus Reg Number (e.g. PB-12-Bus-01)',
-                                ),
+                              flex: 2,
+                              child: BusPickerDropdown(
+                                initialRegistration: _regController.text,
+                                labelText: 'Assign Bus',
+                                onSelected: (reg, seats) {
+                                  setState(() {
+                                    _regController.text = reg;
+                                    _seatsController.text = seats.toString();
+                                  });
+                                },
                               ),
                             ),
                             const SizedBox(width: 12),
@@ -1833,15 +1791,6 @@ class _AssignBusToTripDialogState extends State<AssignBusToTripDialog> {
   late final TextEditingController _driverNameController;
   late final TextEditingController _driverPhoneController;
 
-  static const _fleetBuses = [
-    {'reg': 'PB-12-Bus-01', 'seats': 35},
-    {'reg': 'PB-12-Bus-02', 'seats': 35},
-    {'reg': 'PB-12-Bus-03', 'seats': 35},
-    {'reg': 'PB-12-Bus-04', 'seats': 40},
-    {'reg': 'PB-12-Bus-05', 'seats': 35},
-    {'reg': 'PB-12-Bus-06', 'seats': 50},
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -1896,46 +1845,15 @@ class _AssignBusToTripDialogState extends State<AssignBusToTripDialog> {
                 ),
               ),
               const SizedBox(height: 14),
-              const Text(
-                'Select Fleet Vehicle:',
-                style: TextStyle(fontSize: 12, color: _muted),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: _fleetBuses.map((b) {
-                  final reg = b['reg'] as String;
-                  final seats = b['seats'] as int;
-                  final isSelected = _regController.text.trim() == reg;
-                  return ChoiceChip(
-                    label: Text(
-                      reg,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: isSelected ? Colors.white : _ink,
-                      ),
-                    ),
-                    selected: isSelected,
-                    selectedColor: _green,
-                    onSelected: (val) {
-                      if (val) {
-                        setState(() {
-                          _regController.text = reg;
-                          _seatsController.text = seats.toString();
-                        });
-                      }
-                    },
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: _regController,
-                decoration: const InputDecoration(
-                  labelText: 'Registration Number',
-                  hintText: 'e.g. PB-12-Bus-01',
-                ),
+              BusPickerDropdown(
+                initialRegistration: _regController.text,
+                labelText: 'Select Bus *',
+                onSelected: (reg, seats) {
+                  setState(() {
+                    _regController.text = reg;
+                    _seatsController.text = seats.toString();
+                  });
+                },
               ),
               const SizedBox(height: 12),
               TextField(

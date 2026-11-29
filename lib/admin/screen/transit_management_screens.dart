@@ -185,7 +185,7 @@ class CartLocationManagementScreen extends StatelessWidget {
   ) {
     showDialog<void>(
       context: context,
-      builder: (context) => _AssignCartDriverShiftDialog(
+      builder: (context) => AssignCartDriverShiftDialog(
         docId: docId,
         cartName: name,
         currentDriver: currentDriver,
@@ -1403,24 +1403,27 @@ class _AddCartDialogState extends State<_AddCartDialog> {
   }
 }
 
-class _AssignCartDriverShiftDialog extends StatefulWidget {
-  const _AssignCartDriverShiftDialog({
+class AssignCartDriverShiftDialog extends StatefulWidget {
+  const AssignCartDriverShiftDialog({
+    super.key,
     required this.docId,
     required this.cartName,
     this.currentDriver,
     this.currentShift,
+    this.onSaved,
   });
 
   final String docId;
   final String cartName;
   final String? currentDriver;
   final String? currentShift;
+  final VoidCallback? onSaved;
 
   @override
-  State<_AssignCartDriverShiftDialog> createState() => _AssignCartDriverShiftDialogState();
+  State<AssignCartDriverShiftDialog> createState() => _AssignCartDriverShiftDialogState();
 }
 
-class _AssignCartDriverShiftDialogState extends State<_AssignCartDriverShiftDialog> {
+class _AssignCartDriverShiftDialogState extends State<AssignCartDriverShiftDialog> {
   late final TextEditingController _driverNameController;
   late String _shift;
   bool _online = true;
@@ -1479,6 +1482,7 @@ class _AssignCartDriverShiftDialogState extends State<_AssignCartDriverShiftDial
       }
 
       if (mounted) {
+        widget.onSaved?.call();
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Assigned pilot $name on $_shift to ${widget.cartName}.')),
@@ -1971,7 +1975,6 @@ class DriverPickerDropdown extends StatefulWidget {
 }
 
 class _DriverPickerDropdownState extends State<DriverPickerDropdown> {
-  late final TextEditingController _fallbackController;
   String? _selectedName;
   List<Map<String, String>> _drivers = const [];
   bool _loading = false;
@@ -1981,14 +1984,7 @@ class _DriverPickerDropdownState extends State<DriverPickerDropdown> {
     super.initState();
     _selectedName =
         widget.initialName?.trim().isNotEmpty == true ? widget.initialName!.trim() : null;
-    _fallbackController = TextEditingController(text: _selectedName ?? '');
     _loadDrivers();
-  }
-
-  @override
-  void dispose() {
-    _fallbackController.dispose();
-    super.dispose();
   }
 
   Future<void> _loadDrivers() async {
@@ -2029,27 +2025,23 @@ class _DriverPickerDropdownState extends State<DriverPickerDropdown> {
         child: LinearProgressIndicator(minHeight: 2),
       );
     }
-    if (_drivers.isEmpty) {
-      return TextField(
-        controller: _fallbackController,
-        decoration: InputDecoration(
-          labelText: widget.labelText,
-          hintText: widget.driverType == 'cart'
-              ? 'No cart drivers found — enter name'
-              : 'No bus drivers found — enter name',
-        ),
-        onChanged: (v) => widget.onSelected(v.trim(), null),
-      );
-    }
 
     final names = _drivers.map((d) => d['name']!).toList();
     if (_selectedName != null && !names.contains(_selectedName)) {
       names.insert(0, _selectedName!);
     }
 
+    final emptyHint = widget.driverType == 'cart'
+        ? 'No cart drivers registered yet'
+        : 'No bus drivers registered yet';
+
     return DropdownButtonFormField<String>(
       initialValue: _selectedName,
-      decoration: InputDecoration(labelText: widget.labelText),
+      isExpanded: true,
+      decoration: InputDecoration(
+        labelText: widget.labelText,
+        hintText: names.isEmpty ? emptyHint : 'Choose driver',
+      ),
       items: names.map((name) {
         final match = _drivers.where((d) => d['name'] == name).firstOrNull;
         final phone = match?['phone'] ?? '';
@@ -2062,11 +2054,102 @@ class _DriverPickerDropdownState extends State<DriverPickerDropdown> {
           ),
         );
       }).toList(),
+      onChanged: names.isEmpty
+          ? null
+          : (value) {
+              if (value == null) return;
+              setState(() => _selectedName = value);
+              final match = _drivers.where((d) => d['name'] == value).firstOrNull;
+              widget.onSelected(value, match?['phone']);
+            },
+    );
+  }
+}
+
+/// Dropdown that loads unique buses from `buses` (merged with default fleet).
+class BusPickerDropdown extends StatefulWidget {
+  const BusPickerDropdown({
+    super.key,
+    required this.onSelected,
+    this.initialRegistration,
+    this.labelText = 'Select Bus',
+  });
+
+  final String? initialRegistration;
+  final String labelText;
+  final void Function(String registration, int seats) onSelected;
+
+  @override
+  State<BusPickerDropdown> createState() => _BusPickerDropdownState();
+}
+
+class _BusPickerDropdownState extends State<BusPickerDropdown> {
+  static const _defaultFleet = <String, int>{
+    'PB-12-Bus-01': 35,
+    'PB-12-Bus-02': 35,
+    'PB-12-Bus-03': 35,
+    'PB-12-Bus-04': 40,
+    'PB-12-Bus-05': 35,
+    'PB-12-Bus-06': 50,
+  };
+
+  late Map<String, int> _busesByReg;
+  String? _selectedReg;
+
+  @override
+  void initState() {
+    super.initState();
+    _busesByReg = Map<String, int>.from(_defaultFleet);
+    final initReg = widget.initialRegistration?.trim();
+    if (initReg != null && initReg.isNotEmpty) {
+      _selectedReg = initReg;
+      _busesByReg.putIfAbsent(initReg, () => 35);
+    }
+    _loadBuses();
+  }
+
+  Future<void> _loadBuses() async {
+    if (Firebase.apps.isEmpty) return;
+    try {
+      final snap = await FirebaseFirestore.instance.collection('buses').get();
+      final merged = Map<String, int>.from(_defaultFleet);
+      for (final doc in snap.docs) {
+        final data = doc.data();
+        final reg = (data['registrationNumber'] ?? '').toString().trim();
+        if (reg.isEmpty) continue;
+        final seats = (data['totalSeats'] as num?)?.toInt() ?? 35;
+        merged[reg] = seats;
+      }
+      if (mounted) {
+        setState(() {
+          _busesByReg = merged;
+        });
+      }
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final regs = _busesByReg.keys.toList();
+    return DropdownButtonFormField<String>(
+      initialValue: _selectedReg,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: widget.labelText),
+      items: regs.map((reg) {
+        final seats = _busesByReg[reg] ?? 35;
+        return DropdownMenuItem(
+          value: reg,
+          child: Text(
+            '$reg ($seats seats)',
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13),
+          ),
+        );
+      }).toList(),
       onChanged: (value) {
         if (value == null) return;
-        setState(() => _selectedName = value);
-        final match = _drivers.where((d) => d['name'] == value).firstOrNull;
-        widget.onSelected(value, match?['phone']);
+        setState(() => _selectedReg = value);
+        widget.onSelected(value, _busesByReg[value] ?? 35);
       },
     );
   }
